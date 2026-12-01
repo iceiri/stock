@@ -1,6 +1,7 @@
 import datetime as dt
 import html
 import re
+import unicodedata
 from typing import List, Dict
 
 import numpy as np
@@ -254,9 +255,80 @@ div[data-testid="stVerticalBlock"]:has(.single-line-btn-box) div[data-testid="st
     gap: 8px;
 }
 
+/* 주요 시장 지표 & 매수 타이밍 포착 요약 카드: 동일 높이(큰 박스 기준) + 대칭 상하 여백 */
+.market-card-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 12px;
+    align-items: stretch;
+    margin-bottom: 12px;
+}
+.market-card {
+    background: #ffffff;
+    border: 1px solid rgba(49, 51, 63, 0.2);
+    border-radius: 0.5rem;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    box-sizing: border-box;
+    min-width: 0;
+}
+.timing-metric-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 12px;
+    align-items: stretch;
+    margin-bottom: 14px;
+}
+.timing-metric-card {
+    background: #ffffff;
+    border: 1px solid rgba(49, 51, 63, 0.2);
+    border-radius: 0.5rem;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 6px;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+/* 모든 Plotly 차트: 모바일/터치 기기에서 한 손가락 상하 스와이프 스크롤 + 두 손가락 핀치 확대/축소(이미지처럼) 동시 지원 */
+.js-plotly-plot,
+.js-plotly-plot .plot-container,
+.js-plotly-plot .svg-container,
+.js-plotly-plot svg,
+.js-plotly-plot .draglayer,
+.js-plotly-plot .nsewdrag {
+    touch-action: pan-y pinch-zoom !important;
+}
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .js-plotly-plot .modebar-container {
+        display: none !important;
+    }
+    .js-plotly-plot .draglayer,
+    .js-plotly-plot .nsewdrag,
+    .js-plotly-plot .cursor-crosshair,
+    .js-plotly-plot .cursor-ew-resize,
+    .js-plotly-plot .cursor-ns-resize {
+        pointer-events: none !important;
+        touch-action: pan-y pinch-zoom !important;
+    }
+    .js-plotly-plot .main-svg {
+        touch-action: pan-y pinch-zoom !important;
+    }
+}
+
 /* --- 태블릿 및 창 축소(절반 화면 <= 1180px) 반응형 레이아웃 보완 --- */
 @media (max-width: 1180px) {
     /* 1. 주요 시장 지표 4열 -> 2열(2x2) 전환하여 지표명('나스...', '원/달러...') 잘림 및 숫자 겹침 원천 방지 */
+    .market-card-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+    }
     div[data-testid="stHorizontalBlock"]:has(.market-card-marker) {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -293,6 +365,10 @@ div[data-testid="stVerticalBlock"]:has(.single-line-btn-box) div[data-testid="st
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
     /* 4. 매수 타이밍 포착 하단 5개 요약 카드 -> 화면 폭에 맞춰 자동 줄바꿈 그리드 전환 */
+    .timing-metric-grid {
+        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)) !important;
+        gap: 10px !important;
+    }
     div[data-testid="stHorizontalBlock"]:has(.metric-card-marker) {
         display: grid !important;
         grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)) !important;
@@ -340,6 +416,15 @@ div[data-testid="stVerticalBlock"]:has(.single-line-btn-box) div[data-testid="st
         display: none !important;
     }
     /* 1. 상단 주요 시장 지표 카드 및 요약 지표 카드: 모바일에서 2열(2x2) 바둑판 그리드 배치 */
+    .market-card-grid,
+    .timing-metric-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    .market-card,
+    .timing-metric-card {
+        padding: 12px 13px !important;
+    }
     div[data-testid="stHorizontalBlock"]:has(.market-card-marker),
     div[data-testid="stHorizontalBlock"]:has(.metric-card-marker) {
         display: grid !important;
@@ -389,12 +474,12 @@ div[data-testid="stVerticalBlock"]:has(.single-line-btn-box) div[data-testid="st
         border-radius: 6px;
         border: 1px solid #e2e8f0;
     }
-    /* 4. 모바일 2열 카드 내부 숫자 폰트 크기 미세 조정 (잘림 방지) */
+    /* 4. 모바일 2열 카드 내부 숫자 폰트 크기 미세 조정 (시인성 확보 및 잘림 방지) */
     .market-card-val {
-        font-size: 1.12rem !important;
+        font-size: 1.30rem !important;
     }
     .metric-card-val {
-        font-size: 1.18rem !important;
+        font-size: 1.22rem !important;
     }
 }
 </style>
@@ -438,6 +523,33 @@ def sync_settings():
                 updated = True
     if updated:
         save_settings(_settings)
+
+
+def render_plotly_chart(fig: go.Figure, *, allow_x_range: bool = False):
+    """모든 Plotly 차트를 모바일 스와이프 확대 방지 및 부드러운 스크롤 설정으로 일괄 렌더링합니다."""
+    fig.update_layout(dragmode=False)
+    if not allow_x_range:
+        fig.update_xaxes(fixedrange=True)
+    fig.update_yaxes(fixedrange=True)
+    if getattr(fig.layout, "yaxis2", None) is not None:
+        fig.update_layout(yaxis2=dict(fixedrange=True))
+
+    chart_config = {
+        "scrollZoom": False,
+        "doubleClick": False,
+        "displaylogo": False,
+        "modeBarButtonsToRemove": [
+            "zoom2d",
+            "pan2d",
+            "select2d",
+            "lasso2d",
+            "zoomIn2d",
+            "zoomOut2d",
+            "autoScale2d",
+            "resetScale2d",
+        ],
+    }
+    st.plotly_chart(fig, use_container_width=True, config=chart_config)
 
 
 # -----------------------------
@@ -569,7 +681,8 @@ def normalize_ticker(user_input: str) -> str:
     """사용자 입력을 yfinance용 티커로 정규화."""
     if not user_input:
         return ""
-    raw = user_input.strip()
+    raw = unicodedata.normalize("NFC", str(user_input))
+    raw = re.sub(r"[\u200b\u200c\u200d\ufeff\xa0]", "", raw).strip()
     if not raw:
         return ""
 
@@ -1041,10 +1154,11 @@ def fetch_vkospi_dashboard_quote() -> Dict:
         vk_api = fetch_vkospi_history(1000)
         if not ks_df.empty and "Close" in ks_df.columns:
             ks_c = ks_df["Close"].iloc[:, 0] if isinstance(ks_df["Close"], pd.DataFrame) else ks_df["Close"]
-            ks_c = ks_c.dropna()
+            ks_c = _normalize_dt_index(ks_c.dropna())
             v_s = pd.Series(20.0, index=ks_c.index)
             if not vix_df.empty and "Close" in vix_df.columns:
                 raw_v = vix_df["Close"].iloc[:, 0] if isinstance(vix_df["Close"], pd.DataFrame) else vix_df["Close"]
+                raw_v = _normalize_dt_index(raw_v)
                 v_s = raw_v.reindex(ks_c.index).ffill().bfill().fillna(20.0)
             vk_series, _ = build_korean_fear_series(ks_c.index, v_s, ks_df, vk_api)
             if len(vk_series) >= 2:
@@ -1275,172 +1389,177 @@ def render_market_dashboard():
         return f"{v:,.2f}"
 
     for grp in display_groups:
-        cols = st.columns(4)
-        for col_idx, item in enumerate(grp["items"]):
+        row_cards_html = []
+        for item in grp["items"]:
             ticker = item["ticker"]
             name = item["name"]
             badge_type = item.get("badge_type", "dd")
             unit = item.get("unit", "pt")
             quote = bundle.get(ticker, {})
 
-            with cols[col_idx]:
-                with st.container(border=True):
-                    if not quote:
-                        st.markdown(f"<div class='market-card-marker' style='font-size:0.86rem; color:#6b7280; font-weight:600;'>{name}</div>", unsafe_allow_html=True)
-                        st.markdown("<div class='market-card-val' style='font-size:1.35rem; font-weight:700;'>데이터 없음</div>", unsafe_allow_html=True)
+            if not quote:
+                row_cards_html.append(
+                    f"<div class='market-card'>"
+                    f"<div class='market-card-marker' style='font-size:0.86rem; color:#6b7280; font-weight:600; margin-bottom:6px;'>{name}</div>"
+                    f"<div class='market-card-val' style='font-size:1.35rem; font-weight:700; color:#0f172a;'>데이터 없음</div>"
+                    f"</div>"
+                )
+            else:
+                price = float(quote["price"])
+                change = float(quote["change"])
+                change_pct = float(quote["change_pct"])
+                h52 = float(quote.get("high_52w", price))
+                avg3y = float(quote.get("avg_3y", price))
+                used_fb = bool(quote.get("used_fallback", False))
+
+                if used_fb and ticker == "^SOX":
+                    name_disp = f"{name} (SOXX)"
+                else:
+                    name_disp = name
+
+                price_str = _fmt_val(price, unit, used_fb)
+                peak_52 = max(h52, price) if h52 > 0 else price
+                dd_pct = ((price - peak_52) / peak_52 * 100.0) if peak_52 > 0 else 0.0
+                diff_3y_pct = ((price - avg3y) / avg3y * 100.0) if avg3y > 0 else 0.0
+
+                right_badge_html = ""
+                sub_info_html = ""
+
+                if badge_type == "dd":
+                    if dd_pct <= -20.0:
+                        b_bg, b_col = "#fee2e2", "#dc2626"
+                    elif dd_pct <= -10.0:
+                        b_bg, b_col = "#ffedd5", "#ea580c"
+                    elif dd_pct <= -5.0:
+                        b_bg, b_col = "#fef9c3", "#ca8a04"
                     else:
-                        price = float(quote["price"])
-                        change = float(quote["change"])
-                        change_pct = float(quote["change_pct"])
-                        h52 = float(quote.get("high_52w", price))
-                        avg3y = float(quote.get("avg_3y", price))
-                        used_fb = bool(quote.get("used_fallback", False))
+                        b_bg, b_col = "#eff6ff", "#1d4ed8"
+                    right_badge_html = (
+                        f"<span title='최근 52주 최고점({_fmt_val(peak_52, unit, used_fb)}) 대비 현재 하락률' "
+                        f"style='flex-shrink:0; font-size:0.73rem; font-weight:700; background:{b_bg}; color:{b_col}; "
+                        f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>고점대비 {dd_pct:+.1f}%</span>"
+                    )
+                    sub_info_html = f"52주 최고 {_fmt_val(peak_52, unit, used_fb)} · 3년평균 {_fmt_val(avg3y, unit, used_fb)}"
 
-                        if used_fb and ticker == "^SOX":
-                            name_disp = f"{name} (SOXX)"
-                        else:
-                            name_disp = name
+                elif badge_type in ["fx_krw", "fx_dxy", "fx_jpykrw", "fx_usdjpy"]:
+                    if badge_type == "fx_krw":
+                        is_stage4 = (price >= 1400.0) or (diff_3y_pct >= 3.5)
+                        s4_txt = "🔴 고환율 (달러비쌈)"
+                        s3_txt = "🟠 평균상회 (달러강세)"
+                        s2_txt = "🟢 3년평균 적정"
+                        s1_txt = "🔵 저환율 (환전적기)"
+                    elif badge_type == "fx_dxy":
+                        is_stage4 = (diff_3y_pct >= 3.0)
+                        s4_txt = "🔴 고점과열 (강달러)"
+                        s3_txt = "🟠 평균상회 (달러강세)"
+                        s2_txt = "🟢 3년평균 적정"
+                        s1_txt = "🔵 저점구간 (약달러)"
+                    elif badge_type == "fx_jpykrw":
+                        is_stage4 = (diff_3y_pct >= 3.0)
+                        s4_txt = "🔴 고환율 (엔화비쌈)"
+                        s3_txt = "🟠 평균상회 (엔화강세)"
+                        s2_txt = "🟢 3년평균 적정"
+                        s1_txt = "🔵 저환율 (환전적기)"
+                    else:
+                        is_stage4 = (diff_3y_pct >= 3.0)
+                        s4_txt = "🔴 고환율 (엔저심화)"
+                        s3_txt = "🟠 평균상회 (엔저우세)"
+                        s2_txt = "🟢 3년평균 적정"
+                        s1_txt = "🔵 저환율 (엔고전환)"
 
-                        price_str = _fmt_val(price, unit, used_fb)
-                        peak_52 = max(h52, price) if h52 > 0 else price
-                        dd_pct = ((price - peak_52) / peak_52 * 100.0) if peak_52 > 0 else 0.0
-                        diff_3y_pct = ((price - avg3y) / avg3y * 100.0) if avg3y > 0 else 0.0
+                    if is_stage4:
+                        f_label, b_bg, b_col = s4_txt, "#fee2e2", "#dc2626"
+                    elif diff_3y_pct >= 1.0:
+                        f_label, b_bg, b_col = s3_txt, "#ffedd5", "#ea580c"
+                    elif diff_3y_pct <= -1.0:
+                        f_label, b_bg, b_col = s1_txt, "#dbeafe", "#1d4ed8"
+                    else:
+                        f_label, b_bg, b_col = s2_txt, "#ecfdf5", "#047857"
 
-                        right_badge_html = ""
-                        sub_info_html = ""
+                    right_badge_html = (
+                        f"<span title='최근 3년 평균({_fmt_val(avg3y, unit)}) 대비 {diff_3y_pct:+.1f}% 위치입니다.' "
+                        f"style='flex-shrink:0; font-size:0.72rem; font-weight:700; background:{b_bg}; color:{b_col}; "
+                        f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{f_label}</span>"
+                    )
+                    if badge_type == "fx_krw":
+                        sub_info_html = f"3년평균 <b>{avg3y:,.1f}원</b> ({diff_3y_pct:+.1f}%) · 52주최고 {peak_52:,.0f}원"
+                    else:
+                        sub_info_html = f"3년평균 <b>{_fmt_val(avg3y, unit)}</b> ({diff_3y_pct:+.1f}%) · 52주최고 {_fmt_val(peak_52, unit)}"
 
-                        if badge_type == "dd":
-                            if dd_pct <= -20.0:
-                                b_bg, b_col = "#fee2e2", "#dc2626"
-                            elif dd_pct <= -10.0:
-                                b_bg, b_col = "#ffedd5", "#ea580c"
-                            elif dd_pct <= -5.0:
-                                b_bg, b_col = "#fef9c3", "#ca8a04"
-                            else:
-                                b_bg, b_col = "#eff6ff", "#1d4ed8"
-                            right_badge_html = (
-                                f"<span title='최근 52주 최고점({_fmt_val(peak_52, unit, used_fb)}) 대비 현재 하락률' "
-                                f"style='flex-shrink:0; font-size:0.73rem; font-weight:700; background:{b_bg}; color:{b_col}; "
-                                f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>고점대비 {dd_pct:+.1f}%</span>"
-                            )
-                            sub_info_html = f"52주 최고 {_fmt_val(peak_52, unit, used_fb)} · 3년평균 {_fmt_val(avg3y, unit, used_fb)}"
+                elif badge_type == "fear":
+                    if price >= 32:
+                        f_label, b_bg, b_col = "🔴 패닉 투매", "#fee2e2", "#dc2626"
+                    elif price >= 24:
+                        f_label, b_bg, b_col = "🟠 공포 구간", "#ffedd5", "#ea580c"
+                    elif price >= 19:
+                        f_label, b_bg, b_col = "🟡 단기 경계", "#fef9c3", "#ca8a04"
+                    else:
+                        f_label, b_bg, b_col = "🟢 시장 안정", "#ecfdf5", "#047857"
+                    right_badge_html = (
+                        f"<span style='flex-shrink:0; font-size:0.73rem; font-weight:700; background:{b_bg}; color:{b_col}; "
+                        f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{f_label}</span>"
+                    )
+                    sub_info_html = f"3년평균 {avg3y:.1f} · 52주최고 {peak_52:.1f} (24↑공포·32↑패닉)"
 
-                        elif badge_type in ["fx_krw", "fx_dxy", "fx_jpykrw", "fx_usdjpy"]:
-                            # 4대 환율 지표 통일 4단계 판별 (최근 3년 이동평균 대비 이격도 기준, 색상·용어 체계 100% 일원화)
-                            # - 🔴 4단계 (빨강): 고환율 경계 / 고점 과열 (숫자가 3년평균 대비 +3.0~3.5% 이상 높음)
-                            # - 🟠 3단계 (주황): 평균 상회 (숫자가 3년평균 대비 +1.0% 이상 높음)
-                            # - 🟢 2단계 (초록): 3년평균 적정 (3년평균 ±1.0% 이내)
-                            # - 🔵 1단계 (파랑): 저환율 구간 / 저점 구간 (숫자가 3년평균 대비 -1.0% 이하로 낮음)
-                            if badge_type == "fx_krw":
-                                is_stage4 = (price >= 1400.0) or (diff_3y_pct >= 3.5)
-                                s4_txt = "🔴 고환율 (달러비쌈)"
-                                s3_txt = "🟠 평균상회 (달러강세)"
-                                s2_txt = "🟢 3년평균 적정"
-                                s1_txt = "🔵 저환율 (환전적기)"
-                            elif badge_type == "fx_dxy":
-                                is_stage4 = (diff_3y_pct >= 3.0)
-                                s4_txt = "🔴 고점과열 (강달러)"
-                                s3_txt = "🟠 평균상회 (달러강세)"
-                                s2_txt = "🟢 3년평균 적정"
-                                s1_txt = "🔵 저점구간 (약달러)"
-                            elif badge_type == "fx_jpykrw":
-                                is_stage4 = (diff_3y_pct >= 3.0)
-                                s4_txt = "🔴 고환율 (엔화비쌈)"
-                                s3_txt = "🟠 평균상회 (엔화강세)"
-                                s2_txt = "🟢 3년평균 적정"
-                                s1_txt = "🔵 저환율 (환전적기)"
-                            else:  # fx_usdjpy (1달러당 엔화)
-                                is_stage4 = (diff_3y_pct >= 3.0)
-                                s4_txt = "🔴 고환율 (엔저심화)"
-                                s3_txt = "🟠 평균상회 (엔저우세)"
-                                s2_txt = "🟢 3년평균 적정"
-                                s1_txt = "🔵 저환율 (엔고전환)"
+                elif badge_type == "yield_10y":
+                    if price >= 4.4:
+                        y_label, b_bg, b_col = "🔴 고금리 부담", "#fee2e2", "#dc2626"
+                    elif price >= 3.8:
+                        y_label, b_bg, b_col = "⚪ 중립 구간", "#f1f5f9", "#475569"
+                    else:
+                        y_label, b_bg, b_col = "🟢 금리 안정", "#ecfdf5", "#047857"
+                    right_badge_html = (
+                        f"<span style='flex-shrink:0; font-size:0.73rem; font-weight:700; background:{b_bg}; color:{b_col}; "
+                        f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{y_label}</span>"
+                    )
+                    sub_info_html = f"3년평균 {avg3y:.2f}% · 52주최고 {peak_52:.2f}%"
 
-                            if is_stage4:
-                                f_label, b_bg, b_col = s4_txt, "#fee2e2", "#dc2626"
-                            elif diff_3y_pct >= 1.0:
-                                f_label, b_bg, b_col = s3_txt, "#ffedd5", "#ea580c"
-                            elif diff_3y_pct <= -1.0:
-                                f_label, b_bg, b_col = s1_txt, "#dbeafe", "#1d4ed8"
-                            else:
-                                f_label, b_bg, b_col = s2_txt, "#ecfdf5", "#047857"
+                elif badge_type == "yield_spread":
+                    tnx_p = float(tnx_quote.get("price", price)) if tnx_quote else price
+                    spread = tnx_p - price
+                    if spread < 0:
+                        s_label, b_bg, b_col = f"⚠️ 금리역전 ({spread:+.2f}%p)", "#fee2e2", "#dc2626"
+                    else:
+                        s_label, b_bg, b_col = f"🟢 금리정상 ({spread:+.2f}%p)", "#ecfdf5", "#047857"
+                    right_badge_html = (
+                        f"<span title='미국채 10년물({tnx_p:.2f}%) - 3개월 단기금리({price:.2f}%) 스프레드입니다. 음수(역전) 후 정상화 시점에는 경기 침체 여부를 주시해야 합니다.' "
+                        f"style='flex-shrink:0; font-size:0.72rem; font-weight:700; background:{b_bg}; color:{b_col}; "
+                        f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{s_label}</span>"
+                    )
+                    sub_info_html = f"10년물({tnx_p:.2f}%) - 단기({price:.2f}%) = <b>{spread:+.2f}%p</b>"
 
-                            right_badge_html = (
-                                f"<span title='최근 3년 평균({_fmt_val(avg3y, unit)}) 대비 {diff_3y_pct:+.1f}% 위치입니다.' "
-                                f"style='flex-shrink:0; font-size:0.72rem; font-weight:700; background:{b_bg}; color:{b_col}; "
-                                f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{f_label}</span>"
-                            )
-                            if badge_type == "fx_krw":
-                                sub_info_html = f"3년평균 <b>{avg3y:,.1f}원</b> ({diff_3y_pct:+.1f}%) · 52주최고 {peak_52:,.0f}원"
-                            else:
-                                sub_info_html = f"3년평균 <b>{_fmt_val(avg3y, unit)}</b> ({diff_3y_pct:+.1f}%) · 52주최고 {_fmt_val(peak_52, unit)}"
+                color = "#d32f2f" if change > 0 else "#1976d2" if change < 0 else "gray"
+                arrow = "▲" if change > 0 else "▼" if change < 0 else "-"
+                plain_tip = re.sub(r"<[^>]+>", "", sub_info_html)
 
-                        elif badge_type == "fear":
-                            if price >= 32:
-                                f_label, b_bg, b_col = "🔴 패닉 투매", "#fee2e2", "#dc2626"
-                            elif price >= 24:
-                                f_label, b_bg, b_col = "🟠 공포 구간", "#ffedd5", "#ea580c"
-                            elif price >= 19:
-                                f_label, b_bg, b_col = "🟡 단기 경계", "#fef9c3", "#ca8a04"
-                            else:
-                                f_label, b_bg, b_col = "🟢 시장 안정", "#ecfdf5", "#047857"
-                            right_badge_html = (
-                                f"<span style='flex-shrink:0; font-size:0.73rem; font-weight:700; background:{b_bg}; color:{b_col}; "
-                                f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{f_label}</span>"
-                            )
-                            sub_info_html = f"3년평균 {avg3y:.1f} · 52주최고 {peak_52:.1f} (24↑공포·32↑패닉)"
+                if is_summary_mode:
+                    # 핵심 요약 보기: 1줄(지표명+배지) / 2줄(현재가) / 3줄(전일대비 등락) — 3줄 안정 레이아웃
+                    card_body_html = (
+                        f"<div class='market-card' title='{plain_tip}'>"
+                        f"<div class='market-card-marker' style='display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:7px; flex-wrap:nowrap;'>"
+                        f"<span style='flex:1 1 auto; min-width:0; font-size:0.95rem; color:#334155; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'>{name_disp}</span>"
+                        f"{right_badge_html}</div>"
+                        f"<div class='market-card-val' style='font-size:clamp(1.42rem, 2.0vw, 1.68rem); font-weight:800; color:#0f172a; line-height:1.25; white-space:nowrap; margin-bottom:5px;'>{price_str}</div>"
+                        f"<div style='font-size:0.96rem; font-weight:700; color:{color}; line-height:1.25; white-space:nowrap;'>{arrow} {abs(change):,.2f} ({change_pct:+.2f}%)</div>"
+                        f"</div>"
+                    )
+                else:
+                    # 전체 지표 보기: 기존 3줄 구조(1줄 지표명+배지 / 2줄 현재가+등락 / 3줄 52주최고·3년평균) + 대칭 여백
+                    card_body_html = (
+                        f"<div class='market-card' title='{plain_tip}'>"
+                        f"<div class='market-card-marker' style='display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:7px; flex-wrap:nowrap;'>"
+                        f"<span style='flex:1 1 auto; min-width:0; font-size:0.94rem; color:#334155; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'>{name_disp}</span>"
+                        f"{right_badge_html}</div>"
+                        f"<div style='display:flex; justify-content:space-between; align-items:baseline; gap:4px; flex-wrap:wrap; row-gap:2px;'>"
+                        f"<span class='market-card-val' style='font-size:clamp(1.28rem, 1.85vw, 1.52rem); font-weight:800; color:#0f172a; line-height:1.25; white-space:nowrap;'>{price_str}</span>"
+                        f"<span style='font-size:0.88rem; font-weight:700; color:{color}; white-space:nowrap; margin-left:auto;'>{arrow} {abs(change):,.2f} ({change_pct:+.2f}%)</span>"
+                        f"</div>"
+                        f"<div style='font-size:0.75rem; color:#64748b; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{sub_info_html}</div>"
+                        f"</div>"
+                    )
+                row_cards_html.append(card_body_html)
 
-                        elif badge_type == "yield_10y":
-                            if price >= 4.4:
-                                y_label, b_bg, b_col = "🔴 고금리 부담", "#fee2e2", "#dc2626"
-                            elif price >= 3.8:
-                                y_label, b_bg, b_col = "⚪ 중립 구간", "#f1f5f9", "#475569"
-                            else:
-                                y_label, b_bg, b_col = "🟢 금리 안정", "#ecfdf5", "#047857"
-                            right_badge_html = (
-                                f"<span style='flex-shrink:0; font-size:0.73rem; font-weight:700; background:{b_bg}; color:{b_col}; "
-                                f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{y_label}</span>"
-                            )
-                            sub_info_html = f"3년평균 {avg3y:.2f}% · 52주최고 {peak_52:.2f}%"
-
-                        elif badge_type == "yield_spread":
-                            tnx_p = float(tnx_quote.get("price", price)) if tnx_quote else price
-                            spread = tnx_p - price  # 10년물 - 3개월물 장단기 금리차 (%p)
-                            if spread < 0:
-                                s_label, b_bg, b_col = f"⚠️ 금리역전 ({spread:+.2f}%p)", "#fee2e2", "#dc2626"
-                            else:
-                                s_label, b_bg, b_col = f"🟢 금리정상 ({spread:+.2f}%p)", "#ecfdf5", "#047857"
-                            right_badge_html = (
-                                f"<span title='미국채 10년물({tnx_p:.2f}%) - 3개월 단기금리({price:.2f}%) 스프레드입니다. 음수(역전) 후 정상화 시점에는 경기 침체 여부를 주시해야 합니다.' "
-                                f"style='flex-shrink:0; font-size:0.72rem; font-weight:700; background:{b_bg}; color:{b_col}; "
-                                f"padding:2px 6px; border-radius:6px; white-space:nowrap;'>{s_label}</span>"
-                            )
-                            sub_info_html = f"10년물({tnx_p:.2f}%) - 단기({price:.2f}%) = <b>{spread:+.2f}%p</b>"
-
-                        color = "#d32f2f" if change > 0 else "#1976d2" if change < 0 else "gray"
-                        arrow = "▲" if change > 0 else "▼" if change < 0 else "-"
-                        plain_tip = re.sub(r"<[^>]+>", "", sub_info_html)
-                        bottom_line_html = (
-                            ""
-                            if is_summary_mode
-                            else f"<div style='font-size:0.73rem; color:#64748b; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{sub_info_html}</div>"
-                        )
-                        card_pad = "2px 2px 4px 2px"
-                        row_gap_mb = "6px"
-
-                        st.markdown(
-                            f"<div style='padding:{card_pad};'>"
-                            f"<div class='market-card-marker' title='{plain_tip}' style='display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:{row_gap_mb}; flex-wrap:nowrap;'>"
-                            f"<span style='flex:1 1 auto; min-width:0; font-size:0.86rem; color:#4b5563; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'>{name_disp}</span>"
-                            f"{right_badge_html}</div>"
-                            f"<div title='{plain_tip}' style='display:flex; justify-content:space-between; align-items:baseline; gap:4px; flex-wrap:wrap; row-gap:2px;'>"
-                            f"<span class='market-card-val' style='font-size:clamp(1.15rem, 1.7vw, 1.38rem); font-weight:800; color:#0f172a; line-height:1.25; white-space:nowrap;'>{price_str}</span>"
-                            f"<span style='font-size:0.83rem; font-weight:700; color:{color}; white-space:nowrap; margin-left:auto;'>{arrow} {abs(change):,.2f} ({change_pct:+.2f}%)</span>"
-                            f"</div>"
-                            f"{bottom_line_html}"
-                            f"</div>",
-                            unsafe_allow_html=True
-                        )
+        st.markdown(f"<div class='market-card-grid'>{''.join(row_cards_html)}</div>", unsafe_allow_html=True)
 
     with st.expander("🏷️ 상태 라벨(배지) 판별 기준표 보기", expanded=False):
         st.markdown("""<div style='font-size:0.88rem; line-height:1.7; color:#1e293b;'>
@@ -2125,7 +2244,7 @@ def render_portfolio_section():
                         )
                     ],
                 )
-                st.plotly_chart(pie_fig, use_container_width=True)
+                render_plotly_chart(pie_fig)
 
                 # 종목별 색상·이름·평가액·비중 한눈에 보기 리스트 + 하단 국가별 비중 막대 (충분한 하단 여백 확보)
                 sorted_assets = sorted(asset_results, key=lambda x: x["val_krw"], reverse=True)
@@ -2266,7 +2385,7 @@ def run_comparison_analysis(tickers_in: List[str], start_date: dt.date, end_date
         legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="center", x=0.5),
         showlegend=True
     )
-    st.plotly_chart(dd_fig, use_container_width=True)
+    render_plotly_chart(dd_fig)
 
     if mdd_info:
         cols = st.columns(len(mdd_info))
@@ -3047,9 +3166,9 @@ def run_investment_simulation(
         )
 
     if sel_sim_chart.startswith("💰"):
-        st.plotly_chart(fig, use_container_width=True)
+        render_plotly_chart(fig)
     else:
-        st.plotly_chart(ret_fig, use_container_width=True)
+        render_plotly_chart(ret_fig)
 
 
 def render_simulation_section():
@@ -3139,17 +3258,48 @@ def calculate_c_indicator_history(ticker: str, S0: float, mu: float, sigma: floa
         "Band_01": S0 * np.exp(mu * plot_t + sigma * np.sqrt(plot_t) * z_01)
     })
 
+def _get_data_go_kr_key() -> str:
+    """환경변수(.env 포함) 또는 Streamlit Secrets에서 공공데이터포털 API 키를 안전하게 조회합니다."""
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except Exception:
+        pass
+
+    service_key = os.environ.get("DATA_GO_KR_KEY", "")
+    if not service_key:
+        try:
+            service_key = st.secrets.get("DATA_GO_KR_KEY", "")
+        except Exception:
+            service_key = ""
+    return str(service_key or "").strip()
+
+
+def _normalize_dt_index(obj):
+    """시계열/데이터프레임의 DatetimeIndex를 tz-naive 일자 인덱스로 정규화하고 중복 날짜를 제거합니다."""
+    if obj is None or len(obj) == 0:
+        return obj
+    res = obj.copy()
+    try:
+        idx = pd.to_datetime(res.index)
+        if getattr(idx, "tz", None) is not None:
+            idx = idx.tz_localize(None)
+        res.index = idx.normalize()
+        if res.index.has_duplicates:
+            res = res[~res.index.duplicated(keep="last")]
+    except Exception:
+        pass
+    return res
+
+
+@st.cache_data(ttl=300)
 def fetch_vkospi_from_public_api() -> float:
     """공공데이터포털 API 또는 대체 경로에서 최신 VKOSPI(코스피200 변동성지수)를 가져옵니다."""
     import requests
-    import os
     import re
-    from dotenv import load_dotenv
 
-    load_dotenv()
-    
     # 1. 공공데이터포털 API 시도 (API 키가 설정된 경우)
-    service_key = os.environ.get("DATA_GO_KR_KEY", "")
+    service_key = _get_data_go_kr_key()
     if service_key:
         try:
             url = "http://apis.data.go.kr/1160100/service/GetMarketIndexInfoService/getStockMarketIndex"
@@ -3184,17 +3334,15 @@ def fetch_vkospi_from_public_api() -> float:
     return 0.0
 
 
+@st.cache_data(ttl=600)
 def fetch_vkospi_history(days: int = 1500) -> dict:
     """공공데이터포털 API를 통해 VKOSPI 최근 히스토리 데이터를 가져옵니다."""
     import requests
-    import os
     import pandas as pd
-    from dotenv import load_dotenv
 
-    load_dotenv()
     vk_dict = {}
     
-    service_key = os.environ.get("DATA_GO_KR_KEY", "")
+    service_key = _get_data_go_kr_key()
     if service_key:
         try:
             url = "http://apis.data.go.kr/1160100/service/GetMarketIndexInfoService/getStockMarketIndex"
@@ -3227,18 +3375,20 @@ def build_korean_fear_series(index_dates: pd.Index, vix_series: pd.Series, ks11_
     1순위: 공공데이터포털 KRX 공식 VKOSPI 히스토리 매핑
     2순위: API 미설정 구간은 코스피(^KS11) 실현/일중 변동성(HV + Parkinson)과 글로벌 VIX를 결합해 정밀 추정
     """
-    vix_aligned = vix_series.reindex(index_dates).ffill().bfill().fillna(20.0)
+    vix_clean = _normalize_dt_index(vix_series)
+    vix_aligned = vix_clean.reindex(index_dates).ffill().bfill().fillna(20.0)
     
-    if ks11_df is not None and not ks11_df.empty and "Close" in ks11_df.columns:
-        ks_close = ks11_df["Close"].iloc[:, 0] if isinstance(ks11_df["Close"], pd.DataFrame) else ks11_df["Close"]
-        ks_high = ks11_df["High"].iloc[:, 0] if isinstance(ks11_df["High"], pd.DataFrame) else ks11_df["High"]
-        ks_low = ks11_df["Low"].iloc[:, 0] if isinstance(ks11_df["Low"], pd.DataFrame) else ks11_df["Low"]
+    ks11_clean = _normalize_dt_index(ks11_df) if (ks11_df is not None and not ks11_df.empty) else pd.DataFrame()
+    if not ks11_clean.empty and "Close" in ks11_clean.columns:
+        ks_close = ks11_clean["Close"].iloc[:, 0] if isinstance(ks11_clean["Close"], pd.DataFrame) else ks11_clean["Close"]
+        ks_high = ks11_clean["High"].iloc[:, 0] if isinstance(ks11_clean["High"], pd.DataFrame) else ks11_clean["High"]
+        ks_low = ks11_clean["Low"].iloc[:, 0] if isinstance(ks11_clean["Low"], pd.DataFrame) else ks11_clean["Low"]
         
-        ks_ret = np.log(ks_close / ks_close.shift(1))
+        ks_ret = np.log((ks_close / ks_close.shift(1)).replace([0, np.inf, -np.inf], np.nan))
         # 15거래일 연환산 역사적 변동성 (%)
         hv_15 = ks_ret.rolling(15).std() * np.sqrt(252) * 100.0
         # 일중 고가-저가 기반 Parkinson 변동성 (%)
-        hl_ratio = np.log((ks_high / ks_low).replace(0, np.nan)).abs()
+        hl_ratio = np.log((ks_high / ks_low).replace([0, np.inf, -np.inf], np.nan)).abs()
         parkinson_10 = np.sqrt((hl_ratio ** 2).rolling(10).mean() / (4.0 * np.log(2.0))) * np.sqrt(252) * 100.0
         # 하락일 비대칭 공포 프리미엄 (급락 시 변동성 급등 반영)
         downside_shock = np.where(ks_ret < -0.015, (-ks_ret * 100.0) * 2.2, 0.0)
@@ -3261,10 +3411,13 @@ def build_korean_fear_series(index_dates: pd.Index, vix_series: pd.Series, ks11_
             if d_key in vk_api_dict:
                 override_vals.append(vk_api_dict[d_key])
             else:
-                override_vals.append(synth_vkospi.loc[dt_idx])
+                val = synth_vkospi.loc[dt_idx]
+                if isinstance(val, pd.Series):
+                    val = val.iloc[-1]
+                override_vals.append(float(val))
         final_series = pd.Series(override_vals, index=index_dates)
     else:
-        final_series = synth_vkospi
+        final_series = synth_vkospi.copy()
 
     # 실시간 최신값 확인
     live_vk = fetch_vkospi_from_public_api()
@@ -3605,11 +3758,13 @@ def render_timing_section():
                     args=(q_sym,),
                 )
 
+        if "timing_ticker" not in st.session_state:
+            st.session_state["timing_ticker"] = "QQQ"
+
         col1, col2 = st.columns([1.1, 1.9])
         with col1:
             t_ticker = st.text_input(
                 "타이밍 진단 종목 (이름 또는 티커)",
-                value=st.session_state.get("timing_ticker", "QQQ"),
                 key="timing_ticker",
                 placeholder="예: QQQ, 삼성전자, TQQQ",
                 on_change=sync_settings,
@@ -3646,10 +3801,13 @@ def render_timing_section():
             low_s = df["Low"].iloc[:, 0] if isinstance(df["Low"], pd.DataFrame) else df["Low"]
             vol_s = df["Volume"].iloc[:, 0] if isinstance(df["Volume"], pd.DataFrame) else df["Volume"]
             
-            close_s = close_s.dropna().copy()
+            close_s = _normalize_dt_index(close_s.dropna().copy())
             if len(close_s) < 20:
                 st.error("데이터 기간이 너무 짧습니다.")
                 return
+            open_s = _normalize_dt_index(open_s).reindex(close_s.index).ffill().bfill()
+            low_s = _normalize_dt_index(low_s).reindex(close_s.index).ffill().bfill()
+            vol_s = _normalize_dt_index(vol_s).reindex(close_s.index).fillna(0.0)
 
             # 실시간 현재가(fast_info)를 마지막 일봉 가격에 반영하여 장중 실시간 변동 즉시 반영
             live_q = fetch_latest_quote(norm_t)
@@ -3705,13 +3863,17 @@ def render_timing_section():
             v_s = pd.Series(20.0, index=close_s.index)
             if not vix_df.empty and "Close" in vix_df.columns:
                 raw_v = vix_df["Close"].iloc[:, 0] if isinstance(vix_df["Close"], pd.DataFrame) else vix_df["Close"]
+                raw_v = _normalize_dt_index(raw_v)
                 v_s = raw_v.reindex(close_s.index).ffill().bfill().fillna(20.0)
 
             used_official_vk = False
             if use_kr_fear:
                 fear_idx_name = "VKOSPI"
-                vk_api_dict = fetch_vkospi_history(1500)
-                fear_series, used_official_vk = build_korean_fear_series(close_s.index, v_s, ks11_df, vk_api_dict)
+                try:
+                    vk_api_dict = fetch_vkospi_history(1500)
+                    fear_series, used_official_vk = build_korean_fear_series(close_s.index, v_s, ks11_df, vk_api_dict)
+                except Exception:
+                    fear_series = v_s
             else:
                 fear_idx_name = "VIX"
                 fear_series = v_s
@@ -3774,44 +3936,58 @@ def render_timing_section():
             </div>
             """, unsafe_allow_html=True)
             
-            c1, c2, c3, c4, c5 = st.columns(5)
-            with c1:
-                with st.container(border=True):
-                    val_color = "#ef4444" if mdd <= th['mdd2'] else "#eab308" if mdd <= th['mdd1'] else "#334155"
-                    m1_v, m2_v, m3_v, rec_v = th['mdd1'], th['mdd2'], th['mdd3'], th['rec_th']
-                    st.markdown(f"<div class='metric-card-marker' title='최근 52주 최고가 대비 현재 주가의 하락률입니다. 자산군 기준(1단계 {m1_v}%, 2단계 {m2_v}%, 3단계 {m3_v}%) 이하일 때 매수 후보가 됩니다.' style='font-size:0.875rem; color:#6b7280; font-weight:600;'>현재 고점 대비 하락률 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div><div class='metric-card-val' style='font-size:1.4rem; font-weight:800; color:{val_color};'>{mdd:+.1f}%</div>", unsafe_allow_html=True)
-            with c2:
-                with st.container(border=True):
-                    if is_inverse:
-                        val_color = "#ef4444" if fear_val <= 15 else "#eab308" if fear_val <= 18.5 else "#334155"
-                        tip_txt = "인버스 상품은 시장 공포지수가 낮아(14~18 이하) 증시가 과열·안도 상태일 때가 저점 매수 기회입니다."
-                    else:
-                        val_color = "#ef4444" if fear_val >= 28 else "#eab308" if fear_val >= 20 else "#334155"
-                        tip_txt = "시장 변동성/공포 지수. 20 이상이면 단기 경계, 24 이상이면 공포, 32 이상이면 패닉 투매(강력 매수 기회)로 봅니다."
-                    st.markdown(f"<div title='{tip_txt}' style='font-size:0.875rem; color:#6b7280; font-weight:600;'>현재 {fear_idx_name} 공포지수 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div><div class='metric-card-val' style='font-size:1.4rem; font-weight:800; color:{val_color};'>{fear_val:.1f}</div>", unsafe_allow_html=True)
-            with c3:
-                with st.container(border=True):
-                    val_color = "#ef4444" if rsi <= 35 else "#eab308" if rsi <= 42 else "#10b981" if rsi >= 70 else "#334155"
-                    st.markdown(f"<div title='상대강도지수(14일) 및 20일선 이격도({ma20_diff_now:+.1f}%). 42 이하면 단기 눌림목, 35 이하면 본격 과매도, 28 이하면 극단적 과매도 상태입니다.' style='font-size:0.875rem; color:#6b7280; font-weight:600;'>RSI 과매도 지수 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div><div class='metric-card-val' style='font-size:1.4rem; font-weight:800; color:{val_color};'>{rsi:.1f} <span style='font-size:0.8rem; font-weight:600; color:#64748b;'>(20일선 {ma20_diff_now:+.1f}%)</span></div>", unsafe_allow_html=True)
-            with c4:
-                with st.container(border=True):
-                    slope_limit_ui = -1.5 if th.get("asset_cat") == "ETF_INDEX" else -1.0
-                    is_dt_ui = (not is_inverse) and (ma_diff < -2.0) and (ma_slope_now < slope_limit_ui)
-                    if is_dt_ui:
-                        val_color = "#dc2626"
-                        pos_txt = f"⚠️ 역배열 하락 ({ma_diff:+.1f}%)"
-                    elif ma_diff < 0:
-                        val_color = "#eab308"
-                        pos_txt = f"하향 이탈 ({ma_diff:+.1f}%)"
-                    else:
-                        val_color = "#10b981"
-                        pos_txt = f"상단 유지 ({ma_diff:+.1f}%)"
-                    st.markdown(f"<div title='{ma_days}일 기준 이동평균선 대비 위치({ma_diff:+.1f}%)와 최근 1개월 이평선 기울기({ma_slope_now:+.1f}%)입니다. 이평선이 우하향하는 역배열 상태에서는 섣부른 물타기를 차단합니다.' style='font-size:0.875rem; color:#6b7280; font-weight:600;'>기준 이평선({ma_days}일) <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div><div style='font-size:1.15rem; font-weight:800; color:{val_color};'>{pos_txt}</div>", unsafe_allow_html=True)
-            with c5:
-                with st.container(border=True):
-                    is_rec_hit = recovery_rate_now >= th['rec_th']
-                    val_color = "#ef4444" if is_rec_hit else "#334155"
-                    st.markdown(f"<div title='과거 10년 전체 거래일 중 현재보다 고점 대비 하락률이 얕았던 날의 비율입니다. {rec_v}% 이상이면 바닥 인증 마크가 부여됩니다.' style='font-size:0.875rem; color:#6b7280; font-weight:600;'>역사적 회복률 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div><div class='metric-card-val' style='font-size:1.4rem; font-weight:800; color:{val_color};'>{recovery_rate_now:.1f}%</div>", unsafe_allow_html=True)
+            m1_v, m2_v, m3_v, rec_v = th['mdd1'], th['mdd2'], th['mdd3'], th['rec_th']
+            val_color_1 = "#ef4444" if mdd <= th['mdd2'] else "#eab308" if mdd <= th['mdd1'] else "#334155"
+
+            if is_inverse:
+                val_color_2 = "#ef4444" if fear_val <= 15 else "#eab308" if fear_val <= 18.5 else "#334155"
+                tip_txt_2 = "인버스 상품은 시장 공포지수가 낮아(14~18 이하) 증시가 과열·안도 상태일 때가 저점 매수 기회입니다."
+            else:
+                val_color_2 = "#ef4444" if fear_val >= 28 else "#eab308" if fear_val >= 20 else "#334155"
+                tip_txt_2 = "시장 변동성/공포 지수. 20 이상이면 단기 경계, 24 이상이면 공포, 32 이상이면 패닉 투매(강력 매수 기회)로 봅니다."
+
+            val_color_3 = "#ef4444" if rsi <= 35 else "#eab308" if rsi <= 42 else "#10b981" if rsi >= 70 else "#334155"
+
+            slope_limit_ui = -1.5 if th.get("asset_cat") == "ETF_INDEX" else -1.0
+            is_dt_ui = (not is_inverse) and (ma_diff < -2.0) and (ma_slope_now < slope_limit_ui)
+            if is_dt_ui:
+                val_color_4 = "#dc2626"
+                pos_txt_4 = f"⚠️ 역배열 하락 ({ma_diff:+.1f}%)"
+            elif ma_diff < 0:
+                val_color_4 = "#eab308"
+                pos_txt_4 = f"하향 이탈 ({ma_diff:+.1f}%)"
+            else:
+                val_color_4 = "#10b981"
+                pos_txt_4 = f"상단 유지 ({ma_diff:+.1f}%)"
+
+            is_rec_hit = recovery_rate_now >= th['rec_th']
+            val_color_5 = "#ef4444" if is_rec_hit else "#334155"
+
+            st.markdown(
+                f"<div class='timing-metric-grid'>"
+                f"<div class='timing-metric-card' title='최근 52주 최고가 대비 현재 주가의 하락률입니다. 자산군 기준(1단계 {m1_v}%, 2단계 {m2_v}%, 3단계 {m3_v}%) 이하일 때 매수 후보가 됩니다.'>"
+                f"<div class='metric-card-marker' style='font-size:0.86rem; color:#6b7280; font-weight:600; line-height:1.3;'>현재 고점 대비 하락률 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div>"
+                f"<div class='metric-card-val' style='font-size:1.38rem; font-weight:800; color:{val_color_1}; line-height:1.3;'>{mdd:+.1f}%</div>"
+                f"</div>"
+                f"<div class='timing-metric-card' title='{tip_txt_2}'>"
+                f"<div class='metric-card-marker' style='font-size:0.86rem; color:#6b7280; font-weight:600; line-height:1.3;'>현재 {fear_idx_name} 공포지수 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div>"
+                f"<div class='metric-card-val' style='font-size:1.38rem; font-weight:800; color:{val_color_2}; line-height:1.3;'>{fear_val:.1f}</div>"
+                f"</div>"
+                f"<div class='timing-metric-card' title='상대강도지수(14일) 및 20일선 이격도({ma20_diff_now:+.1f}%). 42 이하면 단기 눌림목, 35 이하면 본격 과매도, 28 이하면 극단적 과매도 상태입니다.'>"
+                f"<div class='metric-card-marker' style='font-size:0.86rem; color:#6b7280; font-weight:600; line-height:1.3;'>RSI 과매도 지수 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div>"
+                f"<div class='metric-card-val' style='font-size:1.38rem; font-weight:800; color:{val_color_3}; line-height:1.3;'>{rsi:.1f} <span style='font-size:0.8rem; font-weight:600; color:#64748b; white-space:nowrap;'>(20일선 {ma20_diff_now:+.1f}%)</span></div>"
+                f"</div>"
+                f"<div class='timing-metric-card' title='{ma_days}일 기준 이동평균선 대비 위치({ma_diff:+.1f}%)와 최근 1개월 이평선 기울기({ma_slope_now:+.1f}%)입니다. 이평선이 우하향하는 역배열 상태에서는 섣부른 물타기를 차단합니다.'>"
+                f"<div class='metric-card-marker' style='font-size:0.86rem; color:#6b7280; font-weight:600; line-height:1.3;'>기준 이평선({ma_days}일) <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div>"
+                f"<div class='metric-card-val' style='font-size:1.15rem; font-weight:800; color:{val_color_4}; line-height:1.35;'>{pos_txt_4}</div>"
+                f"</div>"
+                f"<div class='timing-metric-card' title='과거 10년 전체 거래일 중 현재보다 고점 대비 하락률이 얕았던 날의 비율입니다. {rec_v}% 이상이면 바닥 인증 마크가 부여됩니다.'>"
+                f"<div class='metric-card-marker' style='font-size:0.86rem; color:#6b7280; font-weight:600; line-height:1.3;'>역사적 회복률 <span style='font-size:0.7rem; color:#9ba3af;'>ⓘ</span></div>"
+                f"<div class='metric-card-val' style='font-size:1.38rem; font-weight:800; color:{val_color_5}; line-height:1.3;'>{recovery_rate_now:.1f}%</div>"
+                f"</div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
                      
             # --- Historical State Evaluation & Graph ---
             ma_diff_series = (close_s - ma_val_series) / ma_val_series * 100.0
@@ -3886,18 +4062,27 @@ def render_timing_section():
                 hovertemplate="주가: %{y:,.2f}<extra></extra>"
             ))
             
+            st.markdown(
+                f"""
+                <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 10px; margin:10px 0 4px 2px;'>
+                    <div style='font-size:0.98rem; font-weight:700; color:#1e293b;'>📈 {html.escape(display_name)} — {history_period} 타이밍 히스토리</div>
+                    <div style='font-size:0.82rem; font-weight:600; color:#475569;'>🟡 1단계 {c1_days}일 · 🟠 2단계 {c2_days}일 · 🔴 3단계 {c3_days}일 (총 {buy_ratio:.1f}%)</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
             fig.update_layout(
-                title=f"📈 {display_name} — {history_period} 타이밍 히스토리 (🟡1단계 {c1_days}일 · 🟠2단계 {c2_days}일 · 🔴3단계 {c3_days}일 / 총 {buy_ratio:.1f}%)",
                 yaxis=dict(range=[0, 1], showticklabels=False, fixedrange=True, side="left"),
                 yaxis2=dict(title="주가", overlaying="y", side="right", showgrid=False),
-                xaxis=dict(type='category', tickmode='auto', nticks=12),
+                xaxis=dict(type='category', tickmode='auto', nticks=10),
                 bargap=0,
-                hovermode="x unified", template="plotly_white", height=350,
-                margin=dict(l=15, r=35, t=45, b=15),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                hovermode="x unified", template="plotly_white", height=385,
+                margin=dict(l=10, r=35, t=15, b=80),
+                legend=dict(orientation="h", yanchor="top", y=-0.32, xanchor="center", x=0.5)
             )
             
-            st.plotly_chart(fig, use_container_width=True)
+            render_plotly_chart(fig)
 
             with st.expander("🌱 핵심 용어 & 타이밍 원리 설명 보기", expanded=False):
                 st.markdown(f"""
@@ -4386,7 +4571,7 @@ def render_c_indicator_section():
                         ),
                         hovermode="x unified"
                     )
-            st.plotly_chart(fig_ci, use_container_width=True)
+            render_plotly_chart(fig_ci, allow_x_range=True)
 
             with st.expander("🌱 초보자를 위한 CI 지수 & 용어 쉬운 설명 보기", expanded=False):
                 st.markdown("""
