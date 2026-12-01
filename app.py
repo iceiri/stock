@@ -425,6 +425,16 @@ div[data-testid="stVerticalBlock"]:has(.single-line-btn-box) div[data-testid="st
     .timing-metric-card {
         padding: 12px 13px !important;
     }
+    /* 모바일 2열 시장 지표 카드: 지표명이 배지에 밀려 '...'으로 잘리지 않도록 1줄 지표명 / 2줄 배지로 분리 (PC는 기존 1줄 유지) */
+    .market-card-marker {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 4px !important;
+    }
+    .market-card-marker > span:first-child {
+        width: 100% !important;
+        font-size: 0.88rem !important;
+    }
     div[data-testid="stHorizontalBlock"]:has(.market-card-marker),
     div[data-testid="stHorizontalBlock"]:has(.metric-card-marker) {
         display: grid !important;
@@ -523,6 +533,88 @@ def sync_settings():
                 updated = True
     if updated:
         save_settings(_settings)
+
+
+def _fmt_kr_axis_num(v: float) -> str:
+    """차트 축 숫자를 깔끔한 한국어 단위(천/만/억)로 짧게 포맷합니다."""
+    if v == 0:
+        return "0"
+    sign = "-" if v < 0 else ""
+    av = abs(float(v))
+
+    def _trim(num: float, decimals: int = 1) -> str:
+        s = f"{num:.{decimals}f}"
+        if "." in s:
+            s = s.rstrip("0").rstrip(".")
+        return s
+
+    if av >= 1e8:
+        return f"{sign}{_trim(av / 1e8, 1)}억"
+    if av >= 1e7:
+        return f"{sign}{_trim(av / 1e7, 1)}천만"
+    if av >= 1e5:
+        return f"{sign}{_trim(av / 1e4, 0)}만"
+    if av >= 1e4:
+        return f"{sign}{_trim(av / 1e4, 1)}만"
+    if av >= 1e3:
+        return f"{sign}{_trim(av / 1e3, 1)}천"
+    if av >= 10:
+        return f"{sign}{av:,.0f}"
+    return f"{sign}{_trim(av, 1)}"
+
+
+def _build_korean_ticks(vmin: float, vmax: float, *, is_log: bool = False, n_ticks: int = 5):
+    """PC·모바일 모두 동일하고 깔끔한 반올림 눈금(tickvals, ticktext)을 한국어 단위로 생성합니다."""
+    import math
+    if not np.isfinite(vmin) or not np.isfinite(vmax) or vmax <= vmin:
+        return None, None
+    if is_log:
+        if vmin <= 0:
+            vmin = max(vmax * 1e-4, 1e-4)
+        lo_exp = int(math.floor(math.log10(vmin))) - 1
+        hi_exp = int(math.ceil(math.log10(vmax))) + 1
+        cands = []
+        for exp in range(lo_exp, hi_exp + 1):
+            base = 10.0 ** exp
+            for m in (1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0):
+                val = m * base
+                if vmin * 0.999 <= val <= vmax * 1.001:
+                    cands.append(val)
+        if len(cands) < 2:
+            vals = [float(x) for x in np.geomspace(vmin, vmax, n_ticks)]
+        else:
+            targets = np.linspace(math.log10(vmin), math.log10(vmax), n_ticks)
+            picked = []
+            for t in targets:
+                best = min(cands, key=lambda c: abs(math.log10(c) - t))
+                if not picked or abs(math.log10(best) - math.log10(picked[-1])) > 0.08:
+                    picked.append(best)
+            vals = picked
+        return vals, [_fmt_kr_axis_num(v) for v in vals]
+    else:
+        span = vmax - vmin
+        raw_step = span / max(n_ticks - 1, 1)
+        mag = 10.0 ** math.floor(math.log10(raw_step))
+        norm = raw_step / mag
+        if norm <= 1.2:
+            step = 1.0 * mag
+        elif norm <= 2.2:
+            step = 2.0 * mag
+        elif norm <= 3.0:
+            step = 2.5 * mag
+        elif norm <= 6.5:
+            step = 5.0 * mag
+        else:
+            step = 10.0 * mag
+        start = math.ceil((vmin - 1e-9) / step) * step
+        vals = []
+        cur = start
+        while cur <= vmax + 1e-9 and len(vals) < 12:
+            vals.append(0.0 if abs(cur) < step * 1e-9 else float(cur))
+            cur += step
+        if len(vals) < 2:
+            vals = [float(x) for x in np.linspace(vmin, vmax, n_ticks)]
+        return vals, [_fmt_kr_axis_num(v) for v in vals]
 
 
 def render_plotly_chart(fig: go.Figure, *, allow_x_range: bool = False):
@@ -3129,9 +3221,26 @@ def run_investment_simulation(
                 hovertemplate=inv_hover,
             )
         )
+    sim_y_vals_all = []
+    for tr in fig.data:
+        if getattr(tr, "y", None) is not None:
+            for yv in tr.y:
+                try:
+                    fv = float(yv)
+                    if np.isfinite(fv):
+                        sim_y_vals_all.append(fv)
+                except Exception:
+                    pass
+    sim_yaxis_cfg = dict(tickfont=dict(size=10, color="#475569"))
+    if sim_y_vals_all:
+        sy_min, sy_max = min(sim_y_vals_all), max(sim_y_vals_all)
+        tv, tt = _build_korean_ticks(sy_min, sy_max, is_log=False, n_ticks=5)
+        if tv and tt:
+            sim_yaxis_cfg.update(tickmode="array", tickvals=tv, ticktext=tt)
+
     fig.update_layout(
         xaxis=dict(hoverformat="%Y-%m-%d", tickfont=dict(size=10, color="#64748b")),
-        yaxis=dict(tickfont=dict(size=10, color="#475569")),
+        yaxis=sim_yaxis_cfg,
         hovermode="x unified",
         template="plotly_white",
         height=360,
@@ -4131,9 +4240,17 @@ def render_timing_section():
                 unsafe_allow_html=True,
             )
 
+            t_yaxis_cfg = dict(side="right", showgrid=True, gridcolor="rgba(226, 232, 240, 0.7)", tickfont=dict(size=10, color="#475569"))
+            if not plot_df.empty:
+                tp_min, tp_max = float(plot_df["Price"].min()), float(plot_df["Price"].max())
+                t_pad = (tp_max - tp_min) * 0.06 if tp_max > tp_min else max(tp_max * 0.05, 1.0)
+                tv, tt = _build_korean_ticks(max(0.0, tp_min - t_pad), tp_max + t_pad, is_log=False, n_ticks=5)
+                if tv and tt:
+                    t_yaxis_cfg.update(tickmode="array", tickvals=tv, ticktext=tt)
+
             fig.update_layout(
                 shapes=signal_shapes,
-                yaxis=dict(side="right", showgrid=True, gridcolor="rgba(226, 232, 240, 0.7)", tickfont=dict(size=10, color="#475569")),
+                yaxis=t_yaxis_cfg,
                 xaxis=dict(
                     type='date',
                     hoverformat="%Y-%m-%d",
@@ -4551,20 +4668,28 @@ def render_c_indicator_section():
                     use_linear_y2 = ci_view_period in ["1년", "3년"]
                     if use_linear_y2:
                         y2_pad = (p_max - p_min) * 0.08 if p_max > p_min else max(p_max * 0.05, 1.0)
+                        y2_lo, y2_hi = max(0.0, p_min - y2_pad), p_max + y2_pad
+                        y2_tv, y2_tt = _build_korean_ticks(y2_lo, y2_hi, is_log=False, n_ticks=5)
                         y2_cfg = dict(
                             overlaying="y", side="right", type="linear",
-                            range=[max(0.0, p_min - y2_pad), p_max + y2_pad],
-                            showgrid=False, tickformat="~s",
+                            range=[y2_lo, y2_hi],
+                            showgrid=False,
                             tickfont=dict(size=10, color="#94a3b8"), color="#94a3b8"
                         )
+                        if y2_tv and y2_tt:
+                            y2_cfg.update(tickmode="array", tickvals=y2_tv, ticktext=y2_tt)
                     else:
                         import math
+                        y2_lo, y2_hi = max(p_min * 0.92, 1e-6), max(p_max * 1.08, 1e-5)
+                        y2_tv, y2_tt = _build_korean_ticks(y2_lo, y2_hi, is_log=True, n_ticks=5)
                         y2_cfg = dict(
                             overlaying="y", side="right", type="log",
-                            range=[math.log10(max(p_min * 0.92, 1e-6)), math.log10(max(p_max * 1.08, 1e-5))],
-                            showgrid=False, tickformat="~s",
+                            range=[math.log10(y2_lo), math.log10(y2_hi)],
+                            showgrid=False,
                             tickfont=dict(size=10, color="#94a3b8"), color="#94a3b8"
                         )
+                        if y2_tv and y2_tt:
+                            y2_cfg.update(tickmode="array", tickvals=y2_tv, ticktext=y2_tt)
 
                     fig_ci.update_layout(
                         height=420,
@@ -4661,16 +4786,19 @@ def render_c_indicator_section():
                             font=dict(size=10, color="#64748b")
                         )
 
-                    y_log_min = min(float(df_view["Band_01"].min()), float(df_view["Price"].min()))
-                    y_log_max = max(float(df_view["Band_99"].max()), float(df_view["Price"].max()))
+                    y_log_min = max(min(float(df_view["Band_01"].min()), float(df_view["Price"].min())) * 0.92, 1e-6)
+                    y_log_max = max(max(float(df_view["Band_99"].max()), float(df_view["Price"].max())) * 1.08, 1e-5)
+                    yl_tv, yl_tt = _build_korean_ticks(y_log_min, y_log_max, is_log=True, n_ticks=5)
+                    y_band_cfg = dict(
+                        type="log",
+                        range=[math.log10(y_log_min), math.log10(y_log_max)],
+                        tickfont=dict(size=10, color="#475569")
+                    )
+                    if yl_tv and yl_tt:
+                        y_band_cfg.update(tickmode="array", tickvals=yl_tv, ticktext=yl_tt)
                     fig_ci.update_layout(
                         height=460, margin=dict(l=4, r=28, t=12, b=50),
-                        yaxis=dict(
-                            type="log",
-                            range=[math.log10(max(y_log_min * 0.92, 1e-6)), math.log10(max(y_log_max * 1.08, 1e-5))],
-                            tickformat="~s",
-                            tickfont=dict(size=10, color="#475569")
-                        ),
+                        yaxis=y_band_cfg,
                         xaxis=dict(
                             hoverformat="%Y-%m-%d",
                             tickangle=0,
@@ -4740,7 +4868,11 @@ def main():
 
     st.markdown(TAX_BADGE_CSS, unsafe_allow_html=True)
 
-    st.title("📊 주식 분석 & 포트폴리오 대시보드")
+    st.markdown(
+        "<div style='font-size:clamp(1.32rem, 2.4vw, 1.75rem); font-weight:800; color:#0f172a; "
+        "letter-spacing:-0.02em; margin:0 0 6px 0; line-height:1.25;'>📊 내 주식 대시보드</div>",
+        unsafe_allow_html=True,
+    )
 
     tab_mkt, tab_pf, tab_mdd, tab_sim, tab_timing, tab_ci = st.tabs([
         "📈 주요 시장 지표",
