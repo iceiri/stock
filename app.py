@@ -4050,7 +4050,6 @@ def render_timing_section():
             dt_days = period_map.get(history_period, 252)
                 
             plot_df = pd.DataFrame({"Price": close_s, "State": state_series}).dropna().tail(dt_days)
-            plot_df.index = plot_df.index.strftime('%Y-%m-%d')
             
             # 선택 구간 내 단계별 발생 일수 요약
             c1_days = int((plot_df["State"] == 1).sum())
@@ -4061,26 +4060,64 @@ def render_timing_section():
 
             fig = go.Figure()
             color_map = {
-                0: 'rgba(255, 255, 255, 0.0)',
-                1: 'rgba(234, 179, 8, 0.55)',
-                2: 'rgba(249, 115, 22, 0.78)',
-                3: 'rgba(220, 38, 38, 0.95)'
+                1: 'rgba(234, 179, 8, 0.50)',
+                2: 'rgba(249, 115, 22, 0.72)',
+                3: 'rgba(220, 38, 38, 0.88)'
             }
-            colors = plot_df['State'].map(color_map).tolist()
-            
-            fig.add_trace(go.Bar(
-                x=plot_df.index, y=[1] * len(plot_df),
-                marker_color=colors, name="매수 신호 구간", yaxis="y1",
-                width=1.0, marker_line_width=0,
-                hovertemplate="날짜: %{x}<br>매수 등급: %{customdata}단계<extra></extra>",
-                customdata=plot_df['State'].tolist()
+
+            # 연속된 매수 신호 구간을 깔끔한 사각형(shape)으로 병합해 날짜 축에서도 끊김 없이 표시
+            signal_shapes = []
+            if not plot_df.empty:
+                dates_list = list(plot_df.index)
+                states_list = [int(v) for v in plot_df["State"].tolist()]
+                run_state = 0
+                run_start = None
+                run_end = None
+                half_day = pd.Timedelta(hours=12)
+                for cur_dt, cur_st in zip(dates_list, states_list):
+                    if cur_st in color_map:
+                        if cur_st == run_state:
+                            run_end = cur_dt
+                        else:
+                            if run_state in color_map and run_start is not None:
+                                signal_shapes.append(dict(
+                                    type="rect", xref="x", yref="paper", y0=0, y1=1,
+                                    x0=run_start - half_day, x1=run_end + half_day,
+                                    fillcolor=color_map[run_state], line_width=0, layer="below"
+                                ))
+                            run_state = cur_st
+                            run_start = cur_dt
+                            run_end = cur_dt
+                    else:
+                        if run_state in color_map and run_start is not None:
+                            signal_shapes.append(dict(
+                                type="rect", xref="x", yref="paper", y0=0, y1=1,
+                                x0=run_start - half_day, x1=run_end + half_day,
+                                fillcolor=color_map[run_state], line_width=0, layer="below"
+                            ))
+                            run_state = 0
+                            run_start = None
+                            run_end = None
+                if run_state in color_map and run_start is not None:
+                    signal_shapes.append(dict(
+                        type="rect", xref="x", yref="paper", y0=0, y1=1,
+                        x0=run_start - half_day, x1=run_end + half_day,
+                        fillcolor=color_map[run_state], line_width=0, layer="below"
+                    ))
+
+            # 범례 표시용 더미 트레이스
+            fig.add_trace(go.Scatter(
+                x=[None], y=[None], mode='markers',
+                marker=dict(symbol='square', size=11, color='rgba(249, 115, 22, 0.78)'),
+                name="매수 신호 구간", hoverinfo="skip"
             ))
-            
+
             fig.add_trace(go.Scatter(
                 x=plot_df.index, y=plot_df['Price'],
                 mode='lines', name=f'{display_name} 주가',
-                line=dict(color='#1e3a8a', width=2), yaxis="y2",
-                hovertemplate="주가: %{y:,.2f}<extra></extra>"
+                line=dict(color='#1e3a8a', width=2),
+                customdata=plot_df['State'].astype(int).tolist(),
+                hovertemplate="주가: %{y:,.2f}<br>매수 등급: %{customdata}단계<extra></extra>"
             ))
             
             price_unit_lbl = "원" if is_kr_t else ("pt" if is_idx_t else "$")
@@ -4094,30 +4131,20 @@ def render_timing_section():
                 unsafe_allow_html=True,
             )
 
-            # 모바일·PC 모두 가로로 깔끔하게 읽히는 5개 균등 날짜 눈금 계산
-            n_pts = len(plot_df.index)
-            if n_pts >= 5:
-                tick_idxs = sorted(set(int(round(i * (n_pts - 1) / 4)) for i in range(5)))
-            else:
-                tick_idxs = list(range(n_pts))
-            tick_vals = [plot_df.index[idx] for idx in tick_idxs]
-            tick_texts = [
-                f"{d[2:4]}.{d[5:7]}.{d[8:10]}" if history_period == "6개월" else f"{d[2:4]}.{d[5:7]}"
-                for d in tick_vals
-            ]
-
             fig.update_layout(
-                yaxis=dict(range=[0, 1], showticklabels=False, fixedrange=True, side="left"),
-                yaxis2=dict(overlaying="y", side="right", showgrid=False, tickfont=dict(size=10, color="#475569")),
+                shapes=signal_shapes,
+                yaxis=dict(side="right", showgrid=True, gridcolor="rgba(226, 232, 240, 0.7)", tickfont=dict(size=10, color="#475569")),
                 xaxis=dict(
-                    type='category',
-                    tickmode='array',
-                    tickvals=tick_vals,
-                    ticktext=tick_texts,
+                    type='date',
+                    hoverformat="%Y-%m-%d",
                     tickangle=0,
                     tickfont=dict(size=10, color="#64748b"),
+                    tickformatstops=[
+                        dict(dtickrange=[None, "M1"], value="%y.%m.%d"),
+                        dict(dtickrange=["M1", "M12"], value="%y.%m"),
+                        dict(dtickrange=["M12", None], value="%Y"),
+                    ],
                 ),
-                bargap=0,
                 hovermode="x unified", template="plotly_white", height=345,
                 margin=dict(l=4, r=4, t=10, b=46),
                 legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="center", x=0.5, font=dict(size=11))
@@ -4401,9 +4428,13 @@ def render_c_indicator_section():
             if cur_ci_m not in ci_mode_options:
                 st.session_state["ci_chart_mode"] = ci_mode_options[1] if cur_ci_m.startswith("📈") else ci_mode_options[0]
 
-            hdr_col1, hdr_col2 = st.columns([1.6, 1.4])
+            hdr_col1, hdr_col2 = st.columns([1.4, 1.6])
             with hdr_col1:
-                st.markdown(f"#### {display_name} CI 지수 추이 ({period_desc})")
+                st.markdown(
+                    f"<div style='font-size:1.12rem; font-weight:800; color:#0f172a; line-height:1.3;'>{html.escape(display_name)} CI 지수 추이 "
+                    f"<span style='font-size:0.78rem; font-weight:600; color:#64748b;'>({res['start_date']} ~ 현재 · {years_int}년 기준)</span></div>",
+                    unsafe_allow_html=True,
+                )
             with hdr_col2:
                 chart_mode = st.radio(
                     "차트 보기 방식",
@@ -4414,21 +4445,45 @@ def render_c_indicator_section():
                     label_visibility="collapsed"
                 )
 
+            max_period_label = f"{years_int}년" if (lookback_years is not None and years_int > 10) else f"전체({years_int}년)"
+            ci_period_options = [p for p, y in [("1년", 1), ("3년", 3), ("5년", 5), ("10년", 10)] if y < years_int]
+            ci_period_options.append(max_period_label)
+            if st.session_state.get("ci_view_period") not in ci_period_options:
+                st.session_state["ci_view_period"] = max_period_label
+
+            ci_view_period = st.radio(
+                "차트 조회 기간",
+                ci_period_options,
+                horizontal=True,
+                key="ci_view_period",
+            )
+
             fig_ci = go.Figure()
             ci_footer_html = ""
             if not df_plot.empty:
-                last_dt = df_plot["Date"].iloc[-1]
-                last_price = float(df_plot["Price"].iloc[-1])
-                last_ci = float(df_plot["CI_Percentile"].iloc[-1])
+                # 장기 기준 기간으로 계산된 CI 수치는 유지하고, 차트 표시 구간만 깔끔하게 필터링 (양쪽 축 자동 맞춤)
+                last_dt = pd.to_datetime(df_plot["Date"].iloc[-1])
+                period_year_map = {"1년": 1, "3년": 3, "5년": 5, "10년": 10}
+                if ci_view_period in period_year_map:
+                    cutoff_dt = last_dt - pd.DateOffset(years=period_year_map[ci_view_period])
+                    df_view = df_plot[pd.to_datetime(df_plot["Date"]) >= cutoff_dt].copy()
+                    if df_view.empty:
+                        df_view = df_plot.copy()
+                else:
+                    df_view = df_plot.copy()
+
+                last_dt_disp = df_view["Date"].iloc[-1]
+                last_price = float(df_view["Price"].iloc[-1])
+                last_ci = float(df_view["CI_Percentile"].iloc[-1])
 
                 if chart_mode.startswith("📊"):
-                    # [A안] 0~100점 수평 계기판 차트 — 상단 가로 축 헤더 + 깔끔한 숫자 눈금 + 하단 구간 배지 범례 (모바일 폭 최대화)
+                    # [A안] 0~100점 수평 계기판 차트 — B안(CI 강조 + 연한 그림자 실루엣) 확정 적용
                     st.markdown(
                         f"""
                         <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; margin:4px 0 4px 2px;'>
                             <span style='font-size:0.78rem; font-weight:700; color:#334155;'>◀ 좌측: CI 점수 (0~100 · 높을수록 저평가)</span>
                             <span style='font-size:0.78rem; font-weight:700; color:{res["color"]}; background:#f8fafc; border:1px solid #e2e8f0; padding:2px 8px; border-radius:999px;'>📍 현재 {last_ci:.1f}점 ({res["status"]})</span>
-                            <span style='font-size:0.78rem; font-weight:600; color:#64748b;'>우측: 실제 지수 (Log) ▶</span>
+                            <span style='font-size:0.78rem; font-weight:600; color:#64748b;'>우측: 실제 지수 ({'선형' if ci_view_period in ['1년', '3년'] else 'Log'}) ▶</span>
                         </div>
                         """,
                         unsafe_allow_html=True,
@@ -4441,40 +4496,79 @@ def render_c_indicator_section():
                     fig_ci.add_hrect(y0=0, y1=25, fillcolor="rgba(239, 68, 68, 0.20)", line_width=0)
 
                     # 기준선 (75점, 50점 중앙선, 25점)
-                    fig_ci.add_hline(y=75, line_dash="dot", line_color="rgba(37, 99, 235, 0.55)", line_width=1)
-                    fig_ci.add_hline(y=50, line_dash="dash", line_color="#059669", line_width=1.8)
-                    fig_ci.add_hline(y=25, line_dash="dot", line_color="rgba(220, 38, 38, 0.55)", line_width=1)
+                    fig_ci.add_hline(y=75, line_dash="dot", line_color="rgba(37, 99, 235, 0.50)", line_width=1)
+                    fig_ci.add_hline(y=50, line_dash="dash", line_color="rgba(5, 150, 105, 0.75)", line_width=1.5)
+                    fig_ci.add_hline(y=25, line_dash="dot", line_color="rgba(220, 38, 38, 0.50)", line_width=1)
 
-                    # 보조 Y축(우측): 실제 지수 흐름 (은은한 점선으로 배경에 함께 표시)
+                    # 장기(10년 이상)에서는 5일 이동평균으로 뭉침(먹물 현상) 완화 (마지막 현재값은 정확히 유지)
+                    use_smooth = ci_view_period not in ["1년", "3년", "5년"]
+                    if use_smooth and len(df_view) >= 10:
+                        ci_y_series = df_view["CI_Percentile"].rolling(5, min_periods=1).mean().copy()
+                        ci_y_series.iloc[-1] = last_ci
+                        price_y_series = df_view["Price"].rolling(5, min_periods=1).mean().copy()
+                        price_y_series.iloc[-1] = last_price
+                    else:
+                        ci_y_series = df_view["CI_Percentile"]
+                        price_y_series = df_view["Price"]
+
+                    # 보조 Y축(우측): 실제 지수 흐름 (B안 — 은은한 그림자 실루엣)
                     fig_ci.add_trace(go.Scatter(
-                        x=df_plot["Date"], y=df_plot["Price"],
+                        x=df_view["Date"], y=price_y_series,
                         mode="lines", name="실제 지수 (우측)",
-                        line=dict(color="rgba(100, 116, 139, 0.45)", width=1.4, dash="dot"),
+                        fill="tozeroy", fillcolor="rgba(15, 23, 42, 0.06)",
+                        line=dict(color="rgba(100, 116, 139, 0.22)", width=1.0),
                         yaxis="y2",
                         hovertemplate="실제 지수: %{y:,.2f}<extra></extra>"
                     ))
 
+                    # 배경 파스텔 색과 CI 선을 깔끔하게 분리하는 얇은 흰색 후광(halo)
+                    fig_ci.add_trace(go.Scatter(
+                        x=df_view["Date"], y=ci_y_series,
+                        mode="lines", showlegend=False, hoverinfo="skip",
+                        line=dict(color="rgba(255, 255, 255, 0.65)", width=3.7),
+                    ))
+
                     # 주 Y축(좌측): CI 지수 (0~100점)
                     fig_ci.add_trace(go.Scatter(
-                        x=df_plot["Date"], y=df_plot["CI_Percentile"],
+                        x=df_view["Date"], y=ci_y_series,
                         mode="lines", name="CI 지수 (좌측)",
-                        line=dict(color="#0f172a", width=2.2),
-                        customdata=df_plot["Price"],
+                        line=dict(color="#1e293b", width=1.9),
+                        customdata=df_view["Price"],
                         hovertemplate="<b>CI 지수: %{y:.1f}점</b> (높을수록 저평가)<br>당시 지수: %{customdata:,.2f}<extra></extra>"
                     ))
 
                     # 현재 위치 강조 마커
                     fig_ci.add_trace(go.Scatter(
-                        x=[last_dt], y=[last_ci],
+                        x=[last_dt_disp], y=[last_ci],
                         mode="markers",
                         name=f"현재 ({last_ci:.1f}점)",
-                        marker=dict(size=12, color=res["color"], line=dict(width=2.5, color="#ffffff"), symbol="circle"),
+                        marker=dict(size=11, color=res["color"], line=dict(width=2.5, color="#ffffff"), symbol="circle"),
                         hovertemplate=f"<b>현재 CI 지수: {last_ci:.1f}점 ({res['status']})</b><br>현재 지수: {last_price:,.2f}<extra></extra>"
                     ))
 
+                    p_min = float(df_view["Price"].min())
+                    p_max = float(df_view["Price"].max())
+                    use_linear_y2 = ci_view_period in ["1년", "3년"]
+                    if use_linear_y2:
+                        y2_pad = (p_max - p_min) * 0.08 if p_max > p_min else max(p_max * 0.05, 1.0)
+                        y2_cfg = dict(
+                            overlaying="y", side="right", type="linear",
+                            range=[max(0.0, p_min - y2_pad), p_max + y2_pad],
+                            showgrid=False, tickformat="~s",
+                            tickfont=dict(size=10, color="#94a3b8"), color="#94a3b8"
+                        )
+                    else:
+                        import math
+                        y2_cfg = dict(
+                            overlaying="y", side="right", type="log",
+                            range=[math.log10(max(p_min * 0.92, 1e-6)), math.log10(max(p_max * 1.08, 1e-5))],
+                            showgrid=False, tickformat="~s",
+                            tickfont=dict(size=10, color="#94a3b8"), color="#94a3b8"
+                        )
+
                     fig_ci.update_layout(
-                        height=440,
-                        margin=dict(l=4, r=4, t=40, b=44),
+                        height=420,
+                        margin=dict(l=4, r=4, t=12, b=44),
                         yaxis=dict(
                             range=[0, 100],
                             tickvals=[0, 25, 50, 75, 100],
@@ -4482,32 +4576,16 @@ def render_c_indicator_section():
                             tickfont=dict(size=11, color="#475569"),
                             fixedrange=True
                         ),
-                        yaxis2=dict(
-                            overlaying="y",
-                            side="right",
-                            type="log",
-                            showgrid=False,
-                            tickformat="~s",
-                            tickfont=dict(size=10, color="#94a3b8"),
-                            color="#94a3b8"
-                        ),
+                        yaxis2=y2_cfg,
                         xaxis=dict(
                             hoverformat="%Y-%m-%d",
+                            tickangle=0,
                             tickfont=dict(size=10, color="#64748b"),
-                            rangeselector=dict(
-                                x=0,
-                                y=1.02,
-                                yanchor="bottom",
-                                font=dict(size=11),
-                                buttons=list([
-                                    dict(count=1, label="1년", step="year", stepmode="backward"),
-                                    dict(count=3, label="3년", step="year", stepmode="backward"),
-                                    dict(count=5, label="5년", step="year", stepmode="backward"),
-                                    dict(count=10, label="10년", step="year", stepmode="backward"),
-                                    dict(step="all", label="전체")
-                                ])
-                            ),
-                            rangeslider=dict(visible=False),
+                            tickformatstops=[
+                                dict(dtickrange=[None, "M1"], value="%y.%m.%d"),
+                                dict(dtickrange=["M1", "M12"], value="%y.%m"),
+                                dict(dtickrange=["M12", None], value="%Y"),
+                            ],
                             type="date"
                         ),
                         template="plotly_white",
@@ -4526,7 +4604,7 @@ def render_c_indicator_section():
                     </div>
                     """
                 else:
-                    # [기존 로그 가격 밴드 차트] — 상단 가로 축 헤더 + 하단 깔끔한 범례
+                    # [기존 로그 가격 밴드 차트] — 선택한 기간에 맞춰 Y축도 자동 스케일링
                     st.markdown(
                         f"""
                         <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; margin:4px 0 4px 2px;'>
@@ -4548,33 +4626,33 @@ def render_c_indicator_section():
                         "0_25":   {"fill": "rgba(244, 67, 54, 0.35)", "line": "rgba(244, 67, 54, 0.70)"}
                     }
                     
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_01"], mode="lines", line=dict(width=1, color=colors["75_100"]["line"]), showlegend=False, hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_25"], mode="lines", fill="tonexty", fillcolor=colors["75_100"]["fill"], line=dict(width=1, color=colors["75_100"]["line"]), name="75~100점 (초저평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_375"], mode="lines", fill="tonexty", fillcolor=colors["625_75"]["fill"], line=dict(width=1, color=colors["625_75"]["line"]), name="62.5~75점 (저평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_45"], mode="lines", fill="tonexty", fillcolor=colors["55_625"]["fill"], line=dict(width=1, color=colors["55_625"]["line"]), name="55~62.5점 (약간 저평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_55"], mode="lines", fill="tonexty", fillcolor=colors["45_55"]["fill"], line=dict(width=1, color=colors["45_55"]["line"]), name="45~55점 (적정범위)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_625"], mode="lines", fill="tonexty", fillcolor=colors["375_45"]["fill"], line=dict(width=1, color=colors["375_45"]["line"]), name="37.5~45점 (약간 고평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_75"], mode="lines", fill="tonexty", fillcolor=colors["25_375"]["fill"], line=dict(width=1, color=colors["25_375"]["line"]), name="25~37.5점 (고평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_99"], mode="lines", fill="tonexty", fillcolor=colors["0_25"]["fill"], line=dict(width=1, color=colors["0_25"]["line"]), name="0~25점 (초고위험)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_01"], mode="lines", line=dict(width=1, color=colors["75_100"]["line"]), showlegend=False, hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_25"], mode="lines", fill="tonexty", fillcolor=colors["75_100"]["fill"], line=dict(width=1, color=colors["75_100"]["line"]), name="75~100점 (초저평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_375"], mode="lines", fill="tonexty", fillcolor=colors["625_75"]["fill"], line=dict(width=1, color=colors["625_75"]["line"]), name="62.5~75점 (저평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_45"], mode="lines", fill="tonexty", fillcolor=colors["55_625"]["fill"], line=dict(width=1, color=colors["55_625"]["line"]), name="55~62.5점 (약간 저평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_55"], mode="lines", fill="tonexty", fillcolor=colors["45_55"]["fill"], line=dict(width=1, color=colors["45_55"]["line"]), name="45~55점 (적정범위)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_625"], mode="lines", fill="tonexty", fillcolor=colors["375_45"]["fill"], line=dict(width=1, color=colors["375_45"]["line"]), name="37.5~45점 (약간 고평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_75"], mode="lines", fill="tonexty", fillcolor=colors["25_375"]["fill"], line=dict(width=1, color=colors["25_375"]["line"]), name="25~37.5점 (고평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Band_99"], mode="lines", fill="tonexty", fillcolor=colors["0_25"]["fill"], line=dict(width=1, color=colors["0_25"]["line"]), name="0~25점 (초고위험)", hoverinfo="skip"))
                     
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Median"], mode="lines", line=dict(color="#059669", width=2, dash="dash"), name="장기 중앙 추세선", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Price"], mode="lines", line=dict(color="#111827", width=2.2), name="실제 지수/주가", customdata=df_plot["CI_Percentile"], hovertemplate="지수: %{y:,.2f}<br>CI 지수: %{customdata:.1f}점<extra></extra>"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Median"], mode="lines", line=dict(color="#059669", width=1.8, dash="dash"), name="장기 중앙 추세선", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_view["Date"], y=df_view["Price"], mode="lines", line=dict(color="#1e3a8a", width=2.0), name="실제 지수/주가", customdata=df_view["CI_Percentile"], hovertemplate="지수: %{y:,.2f}<br>CI 지수: %{customdata:.1f}점<extra></extra>"))
                     fig_ci.add_trace(go.Scatter(
-                        x=[last_dt], y=[last_price],
+                        x=[last_dt_disp], y=[last_price],
                         mode="markers",
                         name=f"현재 ({last_ci:.1f}점)",
-                        marker=dict(size=12, color=res["color"], line=dict(width=2, color="#ffffff")),
+                        marker=dict(size=11, color=res["color"], line=dict(width=2, color="#ffffff")),
                         hovertemplate=f"현재 지수: {last_price:,.2f}<br>CI 지수: {last_ci:.1f}점<extra></extra>"
                     ))
 
                     import math
                     bands = [
-                        (math.log10(df_plot["Band_99"].iloc[-1]), "0"),
-                        (math.log10(df_plot["Band_75"].iloc[-1]), "25"),
-                        (math.log10(df_plot["Band_55"].iloc[-1]), "45"),
-                        (math.log10(df_plot["Band_45"].iloc[-1]), "55"),
-                        (math.log10(df_plot["Band_25"].iloc[-1]), "75"),
-                        (math.log10(df_plot["Band_01"].iloc[-1]), "100")
+                        (math.log10(df_view["Band_99"].iloc[-1]), "0"),
+                        (math.log10(df_view["Band_75"].iloc[-1]), "25"),
+                        (math.log10(df_view["Band_55"].iloc[-1]), "45"),
+                        (math.log10(df_view["Band_45"].iloc[-1]), "55"),
+                        (math.log10(df_view["Band_25"].iloc[-1]), "75"),
+                        (math.log10(df_view["Band_01"].iloc[-1]), "100")
                     ]
                     for y_val, text in bands:
                         fig_ci.add_annotation(
@@ -4582,27 +4660,26 @@ def render_c_indicator_section():
                             xanchor="left", yanchor="middle", showarrow=False, 
                             font=dict(size=10, color="#64748b")
                         )
-                
+
+                    y_log_min = min(float(df_view["Band_01"].min()), float(df_view["Price"].min()))
+                    y_log_max = max(float(df_view["Band_99"].max()), float(df_view["Price"].max()))
                     fig_ci.update_layout(
-                        height=480, margin=dict(l=4, r=28, t=40, b=50),
-                        yaxis=dict(type="log", tickformat="~s", tickfont=dict(size=10, color="#475569")),
+                        height=460, margin=dict(l=4, r=28, t=12, b=50),
+                        yaxis=dict(
+                            type="log",
+                            range=[math.log10(max(y_log_min * 0.92, 1e-6)), math.log10(max(y_log_max * 1.08, 1e-5))],
+                            tickformat="~s",
+                            tickfont=dict(size=10, color="#475569")
+                        ),
                         xaxis=dict(
                             hoverformat="%Y-%m-%d",
+                            tickangle=0,
                             tickfont=dict(size=10, color="#64748b"),
-                            rangeselector=dict(
-                                x=0,
-                                y=1.02,
-                                yanchor="bottom",
-                                font=dict(size=11),
-                                buttons=list([
-                                    dict(count=1, label="1년", step="year", stepmode="backward"),
-                                    dict(count=3, label="3년", step="year", stepmode="backward"),
-                                    dict(count=5, label="5년", step="year", stepmode="backward"),
-                                    dict(count=10, label="10년", step="year", stepmode="backward"),
-                                    dict(step="all", label="전체")
-                                ])
-                            ),
-                            rangeslider=dict(visible=False),
+                            tickformatstops=[
+                                dict(dtickrange=[None, "M1"], value="%y.%m.%d"),
+                                dict(dtickrange=["M1", "M12"], value="%y.%m"),
+                                dict(dtickrange=["M12", None], value="%Y"),
+                            ],
                             type="date"
                         ),
                         template="plotly_white",
@@ -4618,7 +4695,7 @@ def render_c_indicator_section():
                         ),
                         hovermode="x unified"
                     )
-            render_plotly_chart(fig_ci, allow_x_range=True)
+            render_plotly_chart(fig_ci)
             if ci_footer_html:
                 st.markdown(ci_footer_html, unsafe_allow_html=True)
 
