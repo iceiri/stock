@@ -2373,16 +2373,23 @@ def run_comparison_analysis(tickers_in: List[str], start_date: dt.date, end_date
             )
         )
 
+    st.markdown(
+        """
+        <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 10px; margin:6px 0 4px 2px;'>
+            <div style='font-size:0.98rem; font-weight:700; color:#1e293b;'>📉 고점 대비 하락률 추이 비교</div>
+            <div style='font-size:0.80rem; font-weight:600; color:#64748b;'>◀ 좌측: 하락률 (%) · 최저점 = 역대 최대 낙폭(MDD)</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     dd_fig.update_layout(
-        title="고점 대비 하락률 추이 비교 (최저점 = 역대 최대 낙폭 MDD)",
-        xaxis_title=None,
-        xaxis_hoverformat="%Y-%m-%d",
-        yaxis_title="고점 대비 하락률 (%)",
+        xaxis=dict(hoverformat="%Y-%m-%d", tickfont=dict(size=10, color="#64748b")),
+        yaxis=dict(ticksuffix="%", tickfont=dict(size=10, color="#475569")),
         hovermode="x unified",
         template="plotly_white",
-        height=380,
-        margin=dict(l=10, r=10, t=40, b=10),
-        legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="center", x=0.5),
+        height=350,
+        margin=dict(l=4, r=8, t=10, b=46),
+        legend=dict(orientation="h", yanchor="top", y=-0.14, xanchor="center", x=0.5, font=dict(size=11)),
         showlegend=True
     )
     render_plotly_chart(dd_fig)
@@ -3123,27 +3130,23 @@ def run_investment_simulation(
             )
         )
     fig.update_layout(
-        title=f"투자 시뮬레이션 평가금액 추이 ({sim_type} · 원화 환산 기준)",
-        xaxis_title=None,
-        xaxis_hoverformat="%Y-%m-%d",
-        yaxis_title=unit_axis,
+        xaxis=dict(hoverformat="%Y-%m-%d", tickfont=dict(size=10, color="#64748b")),
+        yaxis=dict(tickfont=dict(size=10, color="#475569")),
         hovermode="x unified",
         template="plotly_white",
-        height=400,
-        margin=dict(l=10, r=10, t=40, b=10),
-        legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="center", x=0.5),
+        height=360,
+        margin=dict(l=4, r=8, t=10, b=46),
+        legend=dict(orientation="h", yanchor="top", y=-0.14, xanchor="center", x=0.5, font=dict(size=11)),
         showlegend=True,
     )
     ret_fig.update_layout(
-        title="종목별 순수 주가 누적 수익률(%) 추이 비교",
-        xaxis_title=None,
-        xaxis_hoverformat="%Y-%m-%d",
-        yaxis_title="누적 수익률 (%)",
+        xaxis=dict(hoverformat="%Y-%m-%d", tickfont=dict(size=10, color="#64748b")),
+        yaxis=dict(ticksuffix="%", tickfont=dict(size=10, color="#475569")),
         hovermode="x unified",
         template="plotly_white",
-        height=400,
-        margin=dict(l=10, r=10, t=40, b=10),
-        legend=dict(orientation="h", yanchor="top", y=-0.15, xanchor="center", x=0.5),
+        height=360,
+        margin=dict(l=4, r=8, t=10, b=46),
+        legend=dict(orientation="h", yanchor="top", y=-0.14, xanchor="center", x=0.5, font=dict(size=11)),
         showlegend=True,
     )
 
@@ -3166,8 +3169,26 @@ def run_investment_simulation(
         )
 
     if sel_sim_chart.startswith("💰"):
+        st.markdown(
+            f"""
+            <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 10px; margin:2px 0 4px 2px;'>
+                <span style='font-size:0.86rem; font-weight:700; color:#334155;'>💰 투자 시뮬레이션 평가금액 추이 ({html.escape(str(sim_type))} · 원화 환산)</span>
+                <span style='font-size:0.78rem; font-weight:600; color:#64748b;'>◀ 좌측: {html.escape(str(unit_axis))}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         render_plotly_chart(fig)
     else:
+        st.markdown(
+            """
+            <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 10px; margin:2px 0 4px 2px;'>
+                <span style='font-size:0.86rem; font-weight:700; color:#334155;'>📈 종목별 순수 주가 누적 수익률 추이 비교</span>
+                <span style='font-size:0.78rem; font-weight:600; color:#64748b;'>◀ 좌측: 누적 수익률 (%)</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         render_plotly_chart(ret_fig)
 
 
@@ -4062,24 +4083,44 @@ def render_timing_section():
                 hovertemplate="주가: %{y:,.2f}<extra></extra>"
             ))
             
+            price_unit_lbl = "원" if is_kr_t else ("pt" if is_idx_t else "$")
             st.markdown(
                 f"""
                 <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 10px; margin:10px 0 4px 2px;'>
                     <div style='font-size:0.98rem; font-weight:700; color:#1e293b;'>📈 {html.escape(display_name)} — {history_period} 타이밍 히스토리</div>
-                    <div style='font-size:0.82rem; font-weight:600; color:#475569;'>🟡 1단계 {c1_days}일 · 🟠 2단계 {c2_days}일 · 🔴 3단계 {c3_days}일 (총 {buy_ratio:.1f}%)</div>
+                    <div style='font-size:0.80rem; font-weight:600; color:#475569;'>🟡 1단계 {c1_days}일 · 🟠 2단계 {c2_days}일 · 🔴 3단계 {c3_days}일 (총 {buy_ratio:.1f}%) · <span style='color:#64748b;'>우측: 주가({price_unit_lbl}) ▶</span></div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
+            # 모바일·PC 모두 가로로 깔끔하게 읽히는 5개 균등 날짜 눈금 계산
+            n_pts = len(plot_df.index)
+            if n_pts >= 5:
+                tick_idxs = sorted(set(int(round(i * (n_pts - 1) / 4)) for i in range(5)))
+            else:
+                tick_idxs = list(range(n_pts))
+            tick_vals = [plot_df.index[idx] for idx in tick_idxs]
+            tick_texts = [
+                f"{d[2:4]}.{d[5:7]}.{d[8:10]}" if history_period == "6개월" else f"{d[2:4]}.{d[5:7]}"
+                for d in tick_vals
+            ]
+
             fig.update_layout(
                 yaxis=dict(range=[0, 1], showticklabels=False, fixedrange=True, side="left"),
-                yaxis2=dict(title="주가", overlaying="y", side="right", showgrid=False),
-                xaxis=dict(type='category', tickmode='auto', nticks=10),
+                yaxis2=dict(overlaying="y", side="right", showgrid=False, tickfont=dict(size=10, color="#475569")),
+                xaxis=dict(
+                    type='category',
+                    tickmode='array',
+                    tickvals=tick_vals,
+                    ticktext=tick_texts,
+                    tickangle=0,
+                    tickfont=dict(size=10, color="#64748b"),
+                ),
                 bargap=0,
-                hovermode="x unified", template="plotly_white", height=385,
-                margin=dict(l=10, r=35, t=15, b=80),
-                legend=dict(orientation="h", yanchor="top", y=-0.32, xanchor="center", x=0.5)
+                hovermode="x unified", template="plotly_white", height=345,
+                margin=dict(l=4, r=4, t=10, b=46),
+                legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="center", x=0.5, font=dict(size=11))
             )
             
             render_plotly_chart(fig)
@@ -4374,48 +4415,40 @@ def render_c_indicator_section():
                 )
 
             fig_ci = go.Figure()
+            ci_footer_html = ""
             if not df_plot.empty:
                 last_dt = df_plot["Date"].iloc[-1]
                 last_price = float(df_plot["Price"].iloc[-1])
                 last_ci = float(df_plot["CI_Percentile"].iloc[-1])
 
                 if chart_mode.startswith("📊"):
-                    # [A안] 0~100점 수평 계기판(오실레이터) 차트 — 대각선 착시를 없애고 수평 구간별로 한눈에 판별
-                    fig_ci.add_hrect(
-                        y0=75, y1=100, fillcolor="rgba(37, 99, 235, 0.22)", line_width=0,
-                        annotation_text="🔵 75~100점: 초저평가 (강력 매수 구간)", annotation_position="top left",
-                        annotation_font=dict(size=11, color="#1e40af")
-                    )
-                    fig_ci.add_hrect(
-                        y0=55, y1=75, fillcolor="rgba(56, 189, 248, 0.14)", line_width=0,
-                        annotation_text="🩵 55~75점: 저평가 (분할 매수 구간)", annotation_position="top left",
-                        annotation_font=dict(size=11, color="#0369a1")
-                    )
-                    fig_ci.add_hrect(
-                        y0=45, y1=55, fillcolor="rgba(34, 197, 94, 0.16)", line_width=0,
-                        annotation_text="🟢 45~55점: 적정 가치 구간 (중앙 50점)", annotation_position="top left",
-                        annotation_font=dict(size=11, color="#15803d")
-                    )
-                    fig_ci.add_hrect(
-                        y0=25, y1=45, fillcolor="rgba(249, 115, 22, 0.14)", line_width=0,
-                        annotation_text="🟠 25~45점: 고평가 (거치식 자제 · 비중 관리)", annotation_position="bottom left",
-                        annotation_font=dict(size=11, color="#c2410c")
-                    )
-                    fig_ci.add_hrect(
-                        y0=0, y1=25, fillcolor="rgba(239, 68, 68, 0.22)", line_width=0,
-                        annotation_text="🔴 0~25점: 초고위험 과열 (현금 확보 구간)", annotation_position="bottom left",
-                        annotation_font=dict(size=11, color="#b91c1c")
+                    # [A안] 0~100점 수평 계기판 차트 — 상단 가로 축 헤더 + 깔끔한 숫자 눈금 + 하단 구간 배지 범례 (모바일 폭 최대화)
+                    st.markdown(
+                        f"""
+                        <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; margin:4px 0 4px 2px;'>
+                            <span style='font-size:0.78rem; font-weight:700; color:#334155;'>◀ 좌측: CI 점수 (0~100 · 높을수록 저평가)</span>
+                            <span style='font-size:0.78rem; font-weight:700; color:{res["color"]}; background:#f8fafc; border:1px solid #e2e8f0; padding:2px 8px; border-radius:999px;'>📍 현재 {last_ci:.1f}점 ({res["status"]})</span>
+                            <span style='font-size:0.78rem; font-weight:600; color:#64748b;'>우측: 실제 지수 (Log) ▶</span>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
                     )
 
+                    fig_ci.add_hrect(y0=75, y1=100, fillcolor="rgba(37, 99, 235, 0.20)", line_width=0)
+                    fig_ci.add_hrect(y0=55, y1=75, fillcolor="rgba(56, 189, 248, 0.13)", line_width=0)
+                    fig_ci.add_hrect(y0=45, y1=55, fillcolor="rgba(34, 197, 94, 0.16)", line_width=0)
+                    fig_ci.add_hrect(y0=25, y1=45, fillcolor="rgba(249, 115, 22, 0.13)", line_width=0)
+                    fig_ci.add_hrect(y0=0, y1=25, fillcolor="rgba(239, 68, 68, 0.20)", line_width=0)
+
                     # 기준선 (75점, 50점 중앙선, 25점)
-                    fig_ci.add_hline(y=75, line_dash="dot", line_color="rgba(37, 99, 235, 0.6)", line_width=1)
+                    fig_ci.add_hline(y=75, line_dash="dot", line_color="rgba(37, 99, 235, 0.55)", line_width=1)
                     fig_ci.add_hline(y=50, line_dash="dash", line_color="#059669", line_width=1.8)
-                    fig_ci.add_hline(y=25, line_dash="dot", line_color="rgba(220, 38, 38, 0.6)", line_width=1)
+                    fig_ci.add_hline(y=25, line_dash="dot", line_color="rgba(220, 38, 38, 0.55)", line_width=1)
 
                     # 보조 Y축(우측): 실제 지수 흐름 (은은한 점선으로 배경에 함께 표시)
                     fig_ci.add_trace(go.Scatter(
                         x=df_plot["Date"], y=df_plot["Price"],
-                        mode="lines", name="실제 지수 (우측 축)",
+                        mode="lines", name="실제 지수 (우측)",
                         line=dict(color="rgba(100, 116, 139, 0.45)", width=1.4, dash="dot"),
                         yaxis="y2",
                         hovertemplate="실제 지수: %{y:,.2f}<extra></extra>"
@@ -4424,69 +4457,87 @@ def render_c_indicator_section():
                     # 주 Y축(좌측): CI 지수 (0~100점)
                     fig_ci.add_trace(go.Scatter(
                         x=df_plot["Date"], y=df_plot["CI_Percentile"],
-                        mode="lines", name="CI 지수 (0~100점)",
-                        line=dict(color="#0f172a", width=2.4),
+                        mode="lines", name="CI 지수 (좌측)",
+                        line=dict(color="#0f172a", width=2.2),
                         customdata=df_plot["Price"],
                         hovertemplate="<b>CI 지수: %{y:.1f}점</b> (높을수록 저평가)<br>당시 지수: %{customdata:,.2f}<extra></extra>"
                     ))
 
-                    # 현재 위치 대형 강조 마커
+                    # 현재 위치 강조 마커
                     fig_ci.add_trace(go.Scatter(
                         x=[last_dt], y=[last_ci],
-                        mode="markers+text",
-                        name=f"현재 위치 ({last_ci:.1f}점)",
-                        marker=dict(size=13, color=res["color"], line=dict(width=2.5, color="#ffffff"), symbol="circle"),
-                        text=[f"  📍 현재 {last_ci:.1f}점"],
-                        textposition="middle left",
-                        textfont=dict(size=12, color="#0f172a", family="Arial Black"),
+                        mode="markers",
+                        name=f"현재 ({last_ci:.1f}점)",
+                        marker=dict(size=12, color=res["color"], line=dict(width=2.5, color="#ffffff"), symbol="circle"),
                         hovertemplate=f"<b>현재 CI 지수: {last_ci:.1f}점 ({res['status']})</b><br>현재 지수: {last_price:,.2f}<extra></extra>"
                     ))
 
                     fig_ci.update_layout(
-                        height=520,
-                        margin=dict(l=10, r=50, t=25, b=10),
+                        height=440,
+                        margin=dict(l=4, r=4, t=40, b=44),
                         yaxis=dict(
-                            title="CI 지수 (0~100점 · 높을수록 저평가)",
                             range=[0, 100],
-                            tickvals=[0, 25, 45, 50, 55, 75, 100],
-                            ticktext=["0점 (과열극점)", "25점 (고위험)", "45점", "50점 (적정중앙)", "55점", "75점 (저평가)", "100점 (바닥극점)"],
-                            fixedrange=False
+                            tickvals=[0, 25, 50, 75, 100],
+                            ticktext=["0", "25", "50", "75", "100"],
+                            tickfont=dict(size=11, color="#475569"),
+                            fixedrange=True
                         ),
                         yaxis2=dict(
-                            title="실제 지수 (Log)",
                             overlaying="y",
                             side="right",
                             type="log",
                             showgrid=False,
-                            tickformat=",.0f",
+                            tickformat="~s",
+                            tickfont=dict(size=10, color="#94a3b8"),
                             color="#94a3b8"
                         ),
                         xaxis=dict(
                             hoverformat="%Y-%m-%d",
+                            tickfont=dict(size=10, color="#64748b"),
                             rangeselector=dict(
+                                x=0,
+                                y=1.02,
+                                yanchor="bottom",
+                                font=dict(size=11),
                                 buttons=list([
                                     dict(count=1, label="1년", step="year", stepmode="backward"),
                                     dict(count=3, label="3년", step="year", stepmode="backward"),
                                     dict(count=5, label="5년", step="year", stepmode="backward"),
                                     dict(count=10, label="10년", step="year", stepmode="backward"),
-                                    dict(step="all", label="전체(Max)")
+                                    dict(step="all", label="전체")
                                 ])
                             ),
-                            rangeslider=dict(
-                                visible=True,
-                                thickness=0.07,
-                                bgcolor="rgba(240, 244, 248, 0.5)",
-                                bordercolor="rgba(200, 200, 200, 0.3)"
-                            ),
+                            rangeslider=dict(visible=False),
                             type="date"
                         ),
                         template="plotly_white",
                         showlegend=True,
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                        legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="center", x=0.5, font=dict(size=11)),
                         hovermode="x unified"
                     )
+
+                    ci_footer_html = """
+                    <div style='display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 12px 0; font-size:0.78rem; font-weight:600;'>
+                        <span style='background:#eff6ff; color:#1d4ed8; padding:3px 8px; border-radius:6px;'>🔵 75~100점: 초저평가 (강력 매수)</span>
+                        <span style='background:#f0f9ff; color:#0369a1; padding:3px 8px; border-radius:6px;'>🩵 55~75점: 저평가 (분할 매수)</span>
+                        <span style='background:#f0fdf4; color:#15803d; padding:3px 8px; border-radius:6px;'>🟢 45~55점: 적정 가치 (중앙 50점)</span>
+                        <span style='background:#fff7ed; color:#c2410c; padding:3px 8px; border-radius:6px;'>🟠 25~45점: 고평가 (비중 관리)</span>
+                        <span style='background:#fef2f2; color:#b91c1c; padding:3px 8px; border-radius:6px;'>🔴 0~25점: 초고위험 과열 (현금 확보)</span>
+                    </div>
+                    """
                 else:
-                    # [기존 로그 가격 밴드 차트] — 장기 복리 추세선과 실제 지수 궤적을 함께 확인하고 싶을 때 선택
+                    # [기존 로그 가격 밴드 차트] — 상단 가로 축 헤더 + 하단 깔끔한 범례
+                    st.markdown(
+                        f"""
+                        <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; margin:4px 0 4px 2px;'>
+                            <span style='font-size:0.78rem; font-weight:700; color:#334155;'>◀ 좌측: 실제 지수 (Log Scale)</span>
+                            <span style='font-size:0.78rem; font-weight:700; color:{res["color"]}; background:#f8fafc; border:1px solid #e2e8f0; padding:2px 8px; border-radius:999px;'>📍 현재 {last_ci:.1f}점 ({res["status"]})</span>
+                            <span style='font-size:0.78rem; font-weight:600; color:#64748b;'>우측: CI 점수 밴드 ▶</span>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
                     colors = {
                         "75_100": {"fill": "rgba(33, 150, 243, 0.35)", "line": "rgba(33, 150, 243, 0.70)"},
                         "625_75": {"fill": "rgba(33, 150, 243, 0.20)", "line": "rgba(33, 150, 243, 0.50)"},
@@ -4499,63 +4550,59 @@ def render_c_indicator_section():
                     
                     fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_01"], mode="lines", line=dict(width=1, color=colors["75_100"]["line"]), showlegend=False, hoverinfo="skip"))
                     fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_25"], mode="lines", fill="tonexty", fillcolor=colors["75_100"]["fill"], line=dict(width=1, color=colors["75_100"]["line"]), name="75~100점 (초저평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_375"], mode="lines", fill="tonexty", fillcolor=colors["625_75"]["fill"], line=dict(width=1, color=colors["625_75"]["line"]), name="62.5~75점 (지나친 저평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_45"], mode="lines", fill="tonexty", fillcolor=colors["55_625"]["fill"], line=dict(width=1, color=colors["55_625"]["line"]), name="55~62.5점 (약간의 저평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_55"], mode="lines", fill="tonexty", fillcolor=colors["45_55"]["fill"], line=dict(width=1, color=colors["45_55"]["line"]), name="45~55점 (확률상 적정범위)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_625"], mode="lines", fill="tonexty", fillcolor=colors["375_45"]["fill"], line=dict(width=1, color=colors["375_45"]["line"]), name="37.5~45점 (약간의 고평가)", hoverinfo="skip"))
-                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_75"], mode="lines", fill="tonexty", fillcolor=colors["25_375"]["fill"], line=dict(width=1, color=colors["25_375"]["line"]), name="25~37.5점 (지나친 고평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_375"], mode="lines", fill="tonexty", fillcolor=colors["625_75"]["fill"], line=dict(width=1, color=colors["625_75"]["line"]), name="62.5~75점 (저평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_45"], mode="lines", fill="tonexty", fillcolor=colors["55_625"]["fill"], line=dict(width=1, color=colors["55_625"]["line"]), name="55~62.5점 (약간 저평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_55"], mode="lines", fill="tonexty", fillcolor=colors["45_55"]["fill"], line=dict(width=1, color=colors["45_55"]["line"]), name="45~55점 (적정범위)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_625"], mode="lines", fill="tonexty", fillcolor=colors["375_45"]["fill"], line=dict(width=1, color=colors["375_45"]["line"]), name="37.5~45점 (약간 고평가)", hoverinfo="skip"))
+                    fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_75"], mode="lines", fill="tonexty", fillcolor=colors["25_375"]["fill"], line=dict(width=1, color=colors["25_375"]["line"]), name="25~37.5점 (고평가)", hoverinfo="skip"))
                     fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Band_99"], mode="lines", fill="tonexty", fillcolor=colors["0_25"]["fill"], line=dict(width=1, color=colors["0_25"]["line"]), name="0~25점 (초고위험)", hoverinfo="skip"))
                     
                     fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Median"], mode="lines", line=dict(color="#059669", width=2, dash="dash"), name="장기 중앙 추세선", hoverinfo="skip"))
                     fig_ci.add_trace(go.Scatter(x=df_plot["Date"], y=df_plot["Price"], mode="lines", line=dict(color="#111827", width=2.2), name="실제 지수/주가", customdata=df_plot["CI_Percentile"], hovertemplate="지수: %{y:,.2f}<br>CI 지수: %{customdata:.1f}점<extra></extra>"))
                     fig_ci.add_trace(go.Scatter(
                         x=[last_dt], y=[last_price],
-                        mode="markers+text",
-                        name=f"현재 위치 ({last_ci:.1f}점)",
+                        mode="markers",
+                        name=f"현재 ({last_ci:.1f}점)",
                         marker=dict(size=12, color=res["color"], line=dict(width=2, color="#ffffff")),
-                        text=[f"  📍현재 ({last_ci:.1f}점)"],
-                        textposition="middle left",
                         hovertemplate=f"현재 지수: {last_price:,.2f}<br>CI 지수: {last_ci:.1f}점<extra></extra>"
                     ))
 
                     import math
                     bands = [
-                        (math.log10(df_plot["Band_99"].iloc[-1]), "0점"),
-                        (math.log10(df_plot["Band_75"].iloc[-1]), "25점"),
-                        (math.log10(df_plot["Band_625"].iloc[-1]), "37.5점"),
-                        (math.log10(df_plot["Band_55"].iloc[-1]), "45점"),
-                        (math.log10(df_plot["Band_45"].iloc[-1]), "55점"),
-                        (math.log10(df_plot["Band_375"].iloc[-1]), "62.5점"),
-                        (math.log10(df_plot["Band_25"].iloc[-1]), "75점"),
-                        (math.log10(df_plot["Band_01"].iloc[-1]), "100점")
+                        (math.log10(df_plot["Band_99"].iloc[-1]), "0"),
+                        (math.log10(df_plot["Band_75"].iloc[-1]), "25"),
+                        (math.log10(df_plot["Band_55"].iloc[-1]), "45"),
+                        (math.log10(df_plot["Band_45"].iloc[-1]), "55"),
+                        (math.log10(df_plot["Band_25"].iloc[-1]), "75"),
+                        (math.log10(df_plot["Band_01"].iloc[-1]), "100")
                     ]
                     for y_val, text in bands:
                         fig_ci.add_annotation(
                             x=1.01, y=y_val, xref="paper", yref="y", text=text,
                             xanchor="left", yanchor="middle", showarrow=False, 
-                            font=dict(size=11, color="#64748b")
+                            font=dict(size=10, color="#64748b")
                         )
                 
                     fig_ci.update_layout(
-                        height=620, margin=dict(l=0, r=45, t=30, b=10),
-                        yaxis=dict(title="지수 (Log Scale)", type="log", tickformat=",.0f"),
+                        height=480, margin=dict(l=4, r=28, t=40, b=50),
+                        yaxis=dict(type="log", tickformat="~s", tickfont=dict(size=10, color="#475569")),
                         xaxis=dict(
                             hoverformat="%Y-%m-%d",
+                            tickfont=dict(size=10, color="#64748b"),
                             rangeselector=dict(
+                                x=0,
+                                y=1.02,
+                                yanchor="bottom",
+                                font=dict(size=11),
                                 buttons=list([
                                     dict(count=1, label="1년", step="year", stepmode="backward"),
                                     dict(count=3, label="3년", step="year", stepmode="backward"),
                                     dict(count=5, label="5년", step="year", stepmode="backward"),
                                     dict(count=10, label="10년", step="year", stepmode="backward"),
-                                    dict(step="all", label="전체(Max)")
+                                    dict(step="all", label="전체")
                                 ])
                             ),
-                            rangeslider=dict(
-                                visible=True,
-                                thickness=0.08,
-                                bgcolor="rgba(240, 244, 248, 0.5)",
-                                bordercolor="rgba(200, 200, 200, 0.3)"
-                            ),
+                            rangeslider=dict(visible=False),
                             type="date"
                         ),
                         template="plotly_white",
@@ -4563,15 +4610,17 @@ def render_c_indicator_section():
                         legend=dict(
                             orientation="h",
                             yanchor="top",
-                            y=-0.28,
+                            y=-0.12,
                             xanchor="center",
                             x=0.5,
-                            font=dict(size=12),
+                            font=dict(size=11),
                             traceorder="reversed"
                         ),
                         hovermode="x unified"
                     )
             render_plotly_chart(fig_ci, allow_x_range=True)
+            if ci_footer_html:
+                st.markdown(ci_footer_html, unsafe_allow_html=True)
 
             with st.expander("🌱 초보자를 위한 CI 지수 & 용어 쉬운 설명 보기", expanded=False):
                 st.markdown("""
